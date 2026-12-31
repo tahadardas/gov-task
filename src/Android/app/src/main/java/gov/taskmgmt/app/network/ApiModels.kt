@@ -4,16 +4,21 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class LoginRequest(val userName: String, val password: String, val deviceId: String, val totp: String,
-    val challengeId: String, val deviceSignature: String, val client: String = "android")
+    val challengeId: String, val deviceSignature: String, val client: String = "android", val backupCode: String? = null)
 
 @Serializable
 data class DeviceChallenge(val id: String, val challenge: String)
 
 @Serializable
-data class LoginResponse(val accessToken: String, val expiresAt: String)
+data class LoginResponse(val accessToken: String, val expiresAt: String, val refreshToken: String, val refreshExpiresAt: String)
 
 @Serializable
-data class Identity(val userId: String, val deviceId: String, val sessionId: String, val role: String)
+data class RefreshRequest(val refreshToken: String, val deviceId: String, val challengeId: String, val deviceSignature: String, val client: String = "android")
+
+@Serializable
+data class Identity(val userId: String, val deviceId: String, val sessionId: String, val role: String, val permissions: List<String> = emptyList()) {
+    fun can(permission: String) = permission in permissions
+}
 
 @Serializable
 data class RuntimeMetadata(val status: String)
@@ -30,7 +35,7 @@ data class DashboardCounts(val active: Long, val dueToday: Long, val overdue: Lo
 }
 
 @Serializable
-data class TaskItem(val id: String, val publicReference: String, val phase: Int, val priority: Int, val dueAt: String, val revision: Long)
+data class TaskItem(val id: String, val publicReference: String, val phase: Int, val priority: Int, val dueAt: String, val revision: Long, val ownerId: String? = null)
 
 @Serializable
 data class TaskCursor(val dueAt: String, val id: String)

@@ -1,0 +1,4 @@
+import { ApiClient, ApiError } from "../api/client";
+import { getDeviceIdentity, proveDevice } from "./device";
+export async function stepUp(api: ApiClient, currentPassword: string, totp: string) { if (!/^[0-9]{6}$/.test(totp) || !currentPassword || currentPassword.length > 256) throw new ApiError(400, "أدخل كلمة المرور ورمز MFA الحالي غير المستخدم."); const device = await getDeviceIdentity(); return { currentPassword, totp, ...await proveDevice(api, device) }; }
+export function newMfaSeed(): string { const bytes = crypto.getRandomValues(new Uint8Array(20)); const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let value = 0, bits = 0, result = ""; for (const byte of bytes) { value = value << 8 | byte; bits += 8; while (bits >= 5) { bits -= 5; result += alphabet[value >>> bits & 31]; } value &= (1 << bits) - 1; } bytes.fill(0); return result; }

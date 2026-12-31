@@ -48,12 +48,15 @@ try {
       $AndroidJavaToolchainVersion = [int]$Matches[1]
     }
     $toolchainArgument = '-PjavaToolchainVersion=' + $AndroidJavaToolchainVersion
+    $sdk = Resolve-AndroidSdk
+    $previousAndroidHome = $env:ANDROID_HOME
     Push-Location src\Android
     try {
+      $env:ANDROID_HOME = $sdk
       if ($env:OS -eq 'Windows_NT') { & .\gradlew.bat :app:assembleDebug :app:assembleRelease $toolchainArgument --no-daemon }
       else { $sh = Resolve-Tool 'sh'; & $sh ./gradlew :app:assembleDebug :app:assembleRelease $toolchainArgument --no-daemon }
       if ($LASTEXITCODE -ne 0) { throw 'Android debug/unsigned release build failed' }
-    } finally { Pop-Location }
+    } finally { $env:ANDROID_HOME = $previousAndroidHome; Pop-Location }
     $sourceApk = Join-Path $root 'src/Android/app/build/outputs/apk/release/app-release-unsigned.apk'
     if (-not (Test-Path -LiteralPath $sourceApk -PathType Leaf)) { throw 'Expected unsigned release APK absent; no signed/debug APK is substituted.' }
     $apk = Join-Path $out 'GovTask-release-unsigned.apk'

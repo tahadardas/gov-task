@@ -62,7 +62,7 @@ if ((Invoke-PgSql $connection "SELECT count(*) FROM pg_class c JOIN pg_namespace
 Invoke-BinaryPipe $age @('--decrypt','--identity',$identity,(Join-Path $package 'database.dump.age')) $restore @('-w','--dbname',$connection,'--no-owner','--no-acl','--exit-on-error','--single-transaction')
 $restoredVersion = [int](Invoke-PgSql $connection 'SELECT max(version) FROM core.schema_version')
 if ($restoredVersion -lt 2 -or $restoredVersion -ne [int]$manifest.SchemaVersion) { throw 'Restored schema version does not match the trusted manifest; keep target offline.' }
-# The built-in contract quarantines the installed 002 session/device/channel/jobs schema.
+# The reviewed contract quarantines access/refresh/MFA/recovery/channel/delivery state through020.
 # Optional external SQL additionally revokes any separately installed refresh-token/issuer state.
 $psql = Resolve-Tool 'psql'
 & $psql -X -w -d $connection -v ON_ERROR_STOP=1 --single-transaction -f $invalidation

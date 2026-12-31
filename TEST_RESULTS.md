@@ -1,6 +1,16 @@
 # نتائج الاختبارات الحالية
 
+## نقطة التجميد والحفظ/الرفع
+- المستخدم أجازcommit/push للفرع فقط. جميع الوكلاءSourceFROZEN واختباراتهم/عملياتهم الخاصة متوقفة، والfixtures/privatekeys خارجGit محفوظة.
+- Webfinal107tests/12files +build +audit0، corelive/finance/clientrecovery نجحت. Tasktest بقيReview/revision6 بعدHTTP429، closure/reports/privateSave/liveMFA/comprehensiveUInegative ليستنجاحاً.
+- Androidfinalcombined:18unit/12ARM64component،30/11/5/33livechecks،6TMA2pairs معfull25MiB/oversize،debug/release/lint/JNI/ReleaseCAexclusion. لاتمثلphysicalphone/visualUIfullacceptance.
+- Backup020:32tables/28nonempty/494ACL، audit47→67،oldtokens وnew-keyJWTold-session401،restartمرتيندونduplicate.0.602sbackup/0.650srestore-quarantine/14.054stechnicalRTO؛RPO0خاصfixture.
+- `Build-Local.ps1 ... artifacts/Stable-Checkpoint-020 -AndroidJavaToolchainVersion21`: نجحAPI/Web/debug/unsignedRelease بعدإصلاحSDKautodiscovery؛ لا SSL/authorization guard مخفف.
+- Gitleaksstaged scan:0leaks؛ narrowsecretscan:0findings. لايحلّانمحلscanمستقلللصور/binaries/كلالسياسات.
+- SBOM560component وإثباتAPKhashes مطابقانAndroidFrozenrecord. ملفاتoutputغيرtracked؛publicdebugCAالمحددة فقط وprovenanceJSONمختارة جاهزةللـcommit.
+
 ## أحدث نتائج مستقلة
+- Web107tests/build/audit نجحت. UIحقيقية:115USDapproved و40EURpendingمنفصلة، وفاتورةTMA2. Clientrecoveryلـprofileمعتمدجديدنفسuser:21historicalmessages+fileSHA256مطابق، persistedafterreload بلاoldwrappingkey؛ authoritypinunchanged ولاoldMLSidentity/writerclone. OriginalLostFixtureuntouched/notrecovered. لا تعميمعلىprivateSaveأوالقبولالكاملقبلالاختبار.
 - Performanceschema020:10k tasks/20k memberships/60k reminders/100k packets و11WASM-signedcertificates حقيقية؛144plans+36workerplans. Median/P95DBms:principal0.043/0.057، employee0.405/0.472، packets0.184/0.194، dispatcher5.178/5.963.100processed=60emitted+40skipped فيtransactionsrolledback. لاcold-cache أوUI/HTTPclaim؛ `tests/Performance/results/schema020/`.
 - Web100tests/build/audit ناجحة. readiness020نجحتعبرTLS؛اختبارالرحلةتعذربمفاتيحالمتصفحالمفقودة. توجد موافقةعلىfixture/profileجديدين منفصلين معحفظالقديمة؛ لا يُسجلذلكاسترداداًللمحتوىالمفقود.
 -020:119 checks فعليةTLS/PostgreSQL/MLS و89compatibility نجحت؛ safeRoleChange/ownerTransfer/revision/signedrevocations/currentCryptoMembership، ولاimplicitkeys. Fixturesالعميلين يمكنترقيتهما، ولاينبغيتخفيفالـguard.

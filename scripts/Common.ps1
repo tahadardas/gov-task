@@ -2,6 +2,21 @@
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
+function Resolve-AndroidSdk {
+    $configured = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+    if ($configured) {
+        if (-not (Test-Path -LiteralPath (Join-Path $configured 'build-tools') -PathType Container)) { throw 'Configured Android SDK is unavailable.' }
+        return [IO.Path]::GetFullPath($configured)
+    }
+    $paths = @()
+    if ($env:LOCALAPPDATA) { $paths += Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
+    if ($HOME) { $paths += Join-Path $HOME 'Library/Android/sdk'; $paths += Join-Path $HOME 'Android/Sdk' }
+    foreach ($path in $paths) {
+        if ((Test-Path -LiteralPath (Join-Path $path 'build-tools') -PathType Container) -and (Test-Path -LiteralPath (Join-Path $path 'platforms') -PathType Container)) { return [IO.Path]::GetFullPath($path) }
+    }
+    throw 'Android SDK unavailable; provision it and set ANDROID_HOME.'
+}
+
 function Resolve-Tool([string]$Name) {
     $command = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($command) { return $command.Source }

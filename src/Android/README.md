@@ -1,8 +1,22 @@
 # Android client
 
+> **Current implementation:** real Kotlin/Compose authenticated task/chat/finance/native-E2EE workflows, private attachments/reports, MFA/account recovery/management forms, encrypted recipient receipts and separate client content-recovery archives. See [OPERATIONAL_CHECKPOINT.md](OPERATIONAL_CHECKPOINT.md), [CONTENT_RECOVERY.md](CONTENT_RECOVERY.md) and `artifacts/operational-build.json` for current evidence and limits. No production/physical-phone/browser acceptance claim.
+
+**FROZEN stable checkpoint:**18 JVM tests,12 selected arm64 component tests, manager/employee/account-recovery/content-recovery live journeys (**30/11/5/33** host checks), and six actual WASM↔Rust/JNI attachment pairs including the full 25 MiB encrypted envelope and one-byte-over rejection. Content recovery passed new approved same-user device import, historical chat/FINANCE/TMA2 hashes, archive negatives and no old-writer cloning. Final combined build/lint/packaged-JNI/release-trust verification passed; owned emulator and fixture API servers stopped. The parent will commit/push a non-main branch; no child commit/push. Android/Node support encrypted `message.receipt`; the current Web peer does not, so browser delivery compatibility remains unresolved.
+
+The fixture uses isolated Production Kestrel/PostgreSQL and unchanged auth/rate/TLS guards. A disposable public integration CA is **debug-only**; its private key stays outside the repository. Release trusts system CAs only. `ANDROID_EMPLOYEE_ONLY=1` and `ANDROID_RECOVERY_ONLY=1` use distinct APK/Keystore UIDs, not cloned manager identities. Run `python3 src/Android/tools/combined-acceptance.py` from the repository root with a running owned emulator/test database for the final combined build/live/native validation. Test keys/fixtures/logs remain private; the runner stops the owned emulator after success.
+
+The debug overlay references `app/src/debug/res/raw/local_integration_ca.pem`, a disposable **public certificate**, not its private key. Root Git ignores `*.pem`/`artifacts/`: the parent must explicitly include that public debug resource and selected non-secret provenance JSON records, never force-add broad trees. The live fixture regenerates the certificate before its TLS run. Both packaged final release JNI ABIs and **release exclusion of the fixture CA/user trust** were verified; debug is not for production data. Current APK hashes and private evidence paths are in `artifacts/operational-build.json`.
+
+Content recovery is not MFA recovery: a separately held random owner recovery key plus a pre-loss encrypted archive can restore known historical caches/private files on a fresh approved same-user device. It cannot resurrect a revoked MLS writer, recover all lost keys, restore an original Web profile, or authorize primary-root custody. No external plaintext export/printing is enabled.
+
 The Kotlin/Compose client has separate UI, lifecycle ViewModel, navigation, repository, and HTTPS API packages. Configure the trusted HTTPS server origin (or `/api/v1` address) on the sign-in screen. No demo tasks, development token endpoint, certificate bypass, or plaintext content submission is used.
 
-## Bundled Arabic typography and final APKs
+## Historical early implementation notes (superseded; not current API/security claims)
+
+Everything below records the early font/dashboard/old-library checkpoint. Its old APK hashes, no-refresh/no-MLS statements, TMA1 evidence and pending live-API statements do **not** describe the current implementation. Use the linked operational record above instead.
+
+### Bundled Arabic typography and early APKs
 
 Unmodified variable Noto Sans Arabic is bundled at `app/src/main/res/font/noto_sans_arabic.ttf` (SHA-256 `63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e`). Its complete SIL Open Font License 1.1 is packaged at `app/src/main/assets/fonts/OFL.txt`. Font and license were copied byte-for-byte from the supplied design assets and verified inside both built APKs. `ui/AppTypography.kt` applies the family to every Material typography role; the Android window theme also uses the bundled font. Common navigation/login/lock labels live in `res/values/strings.xml`. No government emblem or external-brand icon was introduced.
 

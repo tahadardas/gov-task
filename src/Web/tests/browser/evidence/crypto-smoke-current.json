@@ -1,0 +1,15 @@
+{
+  "source": "actual Chrome on HTTPS production-built ephemeral fixture",
+  "passed": true,
+  "secureContext": true,
+  "trustedTypesEnforced": true,
+  "wasm": true,
+  "identityCreated": true,
+  "localRoundTrip": true,
+  "restricted": false,
+  "restrictedBlocked": true,
+  "authenticatedInitializationBlocked": true,
+  "ephemeral": true,
+  "inlineStyles": 0,
+  "csp": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types gov-task-worker"
+}

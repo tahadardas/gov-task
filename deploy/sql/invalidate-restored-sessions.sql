@@ -1,5 +1,5 @@
 -- Run only on an OFFLINE restored database; psql -v ON_ERROR_STOP=1 --single-transaction.
--- Reviewed contract through 017_identity_recovery.sql; older snapshots remain supported.
+-- Reviewed state contract through 020_identity_roles.sql; older snapshots remain supported.
 -- Restore role owns these restored tables (--no-owner). Disable FORCE for this
 -- transaction's owner-only quarantine writes, then restore it before commit.
 -- No runtime grant or persistent RLS bypass is introduced. Fail on hidden rows.

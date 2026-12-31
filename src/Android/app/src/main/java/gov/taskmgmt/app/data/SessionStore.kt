@@ -16,10 +16,14 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class Session(val server: String, val token: String, val expiresAt: String)
+data class Session(val server: String, val token: String, val expiresAt: String, val identity: gov.taskmgmt.app.network.Identity? = null,
+    val refreshToken: String? = null, val refreshExpiresAt: String? = null, val refreshInFlight: Boolean = false) {
+    fun renewable() = !refreshToken.isNullOrBlank() && refreshExpiresAt != null && Instant.parse(refreshExpiresAt).isAfter(Instant.now())
+}
 
 /** Only AES-GCM ciphertext is persisted; the non-exportable key lives in Android Keystore. */
 class SessionStore(context: Context) {
+    internal val appContext: Context = context.applicationContext
     private val preferences = context.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val alias = "gov.taskmgmt.session.v1"
     fun hasSession(): Boolean = preferences.contains("ciphertext")
@@ -38,6 +42,7 @@ class SessionStore(context: Context) {
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setRandomizedEncryptionRequired(true).build())
@@ -45,7 +50,7 @@ class SessionStore(context: Context) {
     }
 
     fun save(session: Session) {
-        require(Instant.parse(session.expiresAt).isAfter(Instant.now())) { "Server returned an expired session." }
+        require(Instant.parse(session.expiresAt).isAfter(Instant.now()) || session.renewable()) { "Server returned an expired session." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         cipher.updateAAD(alias.toByteArray())
         val encrypted = cipher.doFinal(Json.encodeToString(session).toByteArray(Charsets.UTF_8))
@@ -62,7 +67,8 @@ class SessionStore(context: Context) {
                 updateAAD(alias.toByteArray())
             }
             Json.decodeFromString<Session>(cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8))
-                .takeIf { Instant.parse(it.expiresAt).isAfter(Instant.now()) }
+                // A crash/uncertain rotation must never cause reuse of an old single-use refresh token.
+                .takeIf { !it.refreshInFlight && (Instant.parse(it.expiresAt).isAfter(Instant.now()) || it.renewable()) }
                 .also { if (it == null) clear() }
         } catch (_: Exception) {
             clear()

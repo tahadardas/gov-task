@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { validUuid } from "./api/management";
-export type Route = "/dashboard" | "/tasks" | "/calendar" | "/users" | "/devices" | "/reports" | "/crypto" | "/login" | `/tasks/${string}` | "not-found";
+export type Route = "/dashboard" | "/tasks" | "/calendar" | "/reminders" | "/users" | "/devices" | "/reports" | "/audit" | "/crypto" | "/login" | `/tasks/${string}` | "not-found";
 export function routeFor(path: string): Route {
   if (path === "/") return "/dashboard";
-  if (["/dashboard", "/tasks", "/calendar", "/users", "/devices", "/reports", "/crypto", "/login"].includes(path)) return path as Route;
-  return path.startsWith("/tasks/") && validUuid(path.slice(7)) ? path as Route : "not-found";
+  if (["/dashboard", "/tasks", "/calendar", "/reminders", "/users", "/devices", "/reports", "/audit", "/crypto", "/login"].includes(path)) return path as Route;
+  return path.startsWith("/tasks/") && validUuid(path.slice(7)) ? `/tasks/${path.slice(7).toLowerCase()}` : "not-found";
 }
 export function useRoute() {
   const [route, setRoute] = useState<Route>(() => routeFor(window.location.pathname));

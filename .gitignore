@@ -8,6 +8,8 @@ local.properties
 *.p12
 *.key
 *.pem
+# Public, disposable debug test CA only. Private CA/signing keys remain ignored.
+!src/Android/app/src/debug/res/raw/local_integration_ca.pem
 *.keystore
 *.jks
 secrets/

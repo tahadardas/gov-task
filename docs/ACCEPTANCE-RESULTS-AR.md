@@ -1,31 +1,36 @@
-# سجل معايير القبول
+# قبول GOV-TASK — سجل فعلي جارٍ
 
-التاريخ المسجل هو 2026-12-31. لا توجد بيانات حكومية أو بيانات أشخاص حقيقية. الحالة «محجوب» تعني أن الأداة أو المسار المطلوب غير متاح، وليست نجاحاً جزئياً.
+هذا السجل يتقدم على نتائج الجلسة القديمة. **لا قبول نهائي أو اعتماد إنتاج** حتى تنجح الرحلة الكاملة وتُراجع النتائج مستقلاً. كل البيانات اصطناعية محلية. نجاح مكوّن لا يساوي نجاح رحلة مستخدم على هاتف حقيقي.
 
-| المعيار | الحالة | الدليل الفعلي |
+## أدلة مكتملة حتى الآن
+- خادم001–019:310 فحوص تكامل و89توافق؛020:119 فحصاً فعلياً و89توافق. MFA/recovery66 فحصاً عند018.
+- Scheduling016:70 فحصاً معPostgreSQL وSignalR عبرTLS.
+- Rust35 اختبارات وتجديدشهادات، WASM/Node وABI الاثنين مع16KiB/provenance.
+- Androidcheckpoint:15unit،7ARM64component و6TMA2pairs معWASM، اختبار1MiB وتجديدexpiredleaf؛ ليس25MiB/livePhone.
+- Web100 اختبارات/build/audit؛ **UI حية** نجحت فيالإسناد وWelcome وفكالمحتوى والمحادثة ومرفقTMA2 والمعوق/الحل. المالية/الإغلاق/التقريرالحيةمازالت قيدالاختبار.
+- الأداء10k/20k/60k/100k قيس معMedian/P95 وخططSQL فعلية؛ النتائج والأجهزة فيPERFORMANCE-AR.
+- Backup/restore012 محدودrt_backup تحقق22جدولاً وبصمات وإلغاءجلسات؛ quarantine017 اختُبر. لا ادعاءاستردادمحتوىعميلفقدكلالمفاتيح.
+- LinuxNginxغيرRoot/systemdverify نجحا؛ لا نشرخارجي أو تشغيلخدمةLinuxنهائي.
+
+| المعيار | الحالة الحالية | الدليل/الباقي |
 |---|---|---|
-| A01 | محجوب | سكربتا Setup/Start/Stop موجودان؛ PostgreSQL غير متاح لإثبات الاستمرارية |
-| A02 | قيد التنفيذ | Rust القديم وAndroid ABI موجودان، Compose APK بُني؛ WASM ومتصفح حقيقي لم يُختبرا |
-| A03 | محجوب | لا توجد هوية تأسيس واقتران MFA فعلي |
-| A04 | قيد التنفيذ | نموذج مهمة React وAPI revision check؛ لا Android عبر HTTPS |
-| A05 | محجوب | لا قناة Web↔Android فعلية ولا WASM |
-| A06 | محجوب | صلاحيات القنوات وRESTRICTED غير مكتملة |
-| A07 | محجوب | إلغاء الجهاز/تجميد القناة غير منفذ |
-| A08 | محجوب | لا عامل تذكيرات دائم |
-| A09 | محجوب | سير المعوق والإرجاع غير منفذ |
-| A10 | محجوب | المالية والحساب الدقيق غير منفذين |
-| A11 | محجوب | لا سجل مالي أو منع صرف مكرر فعلي |
-| A12 | محجوب | لا Outbox/Inbox/SignalR |
-| A13 | محجوب | عقد API يمنع النص الصريح، لكن لم تُفحص قاعدة حقيقية أو سجلاتها |
-| A14 | قيد التنفيذ | نسخة DPAPI واستعادة إلى قاعدة مستقلة نجحت مع تحقق صفين؛ استعادة محتوى العميل وإلغاء الجلسات لم يُختبرا |
-| A15 | قيد التنفيذ | الصور الأربع عوينت، والويب RTL وCompose بُنيا؛ لا مقارنة لقطات آلية |
-| A16 | محجوب | لا قاعدة اختبار كبيرة لقياس median/P95 |
-| A17 | قيد التنفيذ | API/Web/Android builds نجحت؛ حزمة إنتاج وHTTPS لم تُختبرا |
+| A01 | نجح subsystem | حفظمهمة وإعادةتشغيلAPI معاستمرارها؛UIالحيةأضافتالإسناد |
+| A02 | نجح subsystem/جزئي رحلة | WASM↔Android/TMA2 وتجديد، وChromeWorker فعلي؛ لا هاتفحقيقي مباشر |
+| A03 | جزئي | APIpassword/MFA/P256/approval/refresh/recovery نجحت؛اختبارواجهاتالهاتفالحيةجارٍ |
+| A04 | جزئي | ManagerWebassignment/Welcome نجح؛AndroidAPIعبرTLSوفعالاستلامه لم يُثبتا بعد |
+| A05 | جزئي | WebUIchat/TMA2 نجح وAndroidcomponentinterop؛لا رحلةWeb↔الهاتفالحقيقية |
+| A06 | نجح subsystem | API/RLS تمنعWORK/CHATمنFINANCE،عضويةالقنوات مستقلة؛الواجهةالسلبيةجارٍاستكمالها |
+| A07 | نجح subsystem | جلسات/refresh تُلغى،قنواتتُجمّد،membershipcommit/epochمحدث،OldDeviceلاتقرأالجديد |
+| A08 | نجح subsystem | جدولةدائمة/recurrence/leases/conditions/Outboxوعدمduplicate اختُبرت؛UIتنبيهاتتحتاجقبولاً |
+| A09 | جزئي | APIReview/return وWORKatomicproof،Webمعوق/حلنجح؛الإغلاق/المراجعةUIكاملةجارٍ |
+| A10 | نجحWeb/جزئيAndroid | UIحقيقيةتحققت115USDapproved و40EURpendingمنفصلة معفاتورةTMA2؛ Androidكاملالرحلةلم يُقبلبعد |
+| A11 | نجح subsystem | Expense/invoiceattachmentretry/atomicEvents/concurrentapproval اختُبرت؛الرحلةالحيةتحتاجقبولاً |
+| A12 | جزئي | Cursor/idempotency/restart/persistentInboxOutboxمتاحةواختُبرتأجزاء؛reconnectUIcompleteجارٍ |
+| A13 | جزئي | ServerلايحملE2EEkeys،opaqueDB/auditmetadata؛لاauditشاملنهائيللسجلاتوالنسخ/الواجهات |
+| A14 | نجحclient/subsystem،التكاملجارٍ | ageDBمستقلةوquarantineنجحت؛ Webclientاستعاد21رسالةوملفSHA256مطابق إلىprofileمعتمدجديدبلاoldwrappingkey/identityclone؛ fullschema20restore/Androidجارٍ |
+| A15 | جزئي | RTL/font/theme/screenshotsdiagnostic/login/lockوبعضUIالحية؛جميعالتصاميم/الأزرارلم تُقبلبعد |
+| A16 | نجحDB/جزئيUI | القياساتالحقيقيةموثقة؛UI/LANlatency/loadنهائيةغيرمقيسة |
+| A17 | جزئي | API/Web/debugAPK/unsignedReleasebuilt،HTTPSاختباري؛Windows5.1/Wi-Fi/هاتفحقيقيغيرمختبر |
 
-## أدلة البناء
-
-- `npm run build` داخل `src/Web`: نجح.
-- `C:\Users\BIG\.dotnet\dotnet.exe restore/build` لـ API net10.0: نجح بلا تحذيرات.
-- `src\Android\gradlew.bat :app:assembleDebug --write-locks`: نجح.
-- `scripts/Test-Local.ps1`: نجح لفحوص البناء وhealth، وقرأ عدد الصفوف من PostgreSQL؛ HTTPS غير مختبر.
-- APK: `artifacts/LocalLan/GovTask-debug.apk`، SHA-256: `FEB6D89714DD451B929A6CFB34FC3559255383FF74E280A73651BBD2EF40BE8E`.
+## قواعد احتساب النتائج
+لا نعد HTTP200 أوCompilation دليلاً وظيفياً. التوافق89 يستخدممدخلاتشهادات/عصور/إبطالمعززة، لا تخفيفنتائجالرفض. فقدانمفاتيحملفمتصفحقديمموثق؛ إنشاءfixtureجديدةلا يُعداستعادةللمحتوىالقديم. نتائجالجلساتتُحفظبـTEST_RESULTS وPROJECT_STATE، والتوقيعمفتاحهيوفرهالمالكولا يُنشأداخلGit.

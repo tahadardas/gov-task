@@ -1,0 +1,16 @@
+{
+  "authorization": "User-authorized exclusive JNI renewal handover; no Gradle task running",
+  "sourceReceipt": "tests/Crypto/android-renewal-build-receipt.json",
+  "sourceAndLockVerified": true,
+  "backup": "/private/var/folders/xj/l64x4ld12pq83z89h0hcppl00000gn/T/opencode/android-before-renewal-x0xmr8qt",
+  "previousSha256": {
+    "arm64-v8a": "8f5ed5b0fb94c85deb49380e22e8a9f3cc0fd5ddb1d0532cfb5fb7ac4d0b503d",
+    "x86_64": "47b13cb8b1c9f30cbcb2fb02b70a53d92bf9138790be3d754a1a5ddd6c149249"
+  },
+  "currentSha256": {
+    "arm64-v8a": "b80b5274650e4e69097203d12523334917a77cfbde5548328ae4751eea84465e",
+    "x86_64": "bc6807000986e2998e71bac8cdcaf2db6de9b209bbc399492e7dd8b2ae665dcf"
+  },
+  "runtimeProof": "/private/var/folders/xj/l64x4ld12pq83z89h0hcppl00000gn/T/opencode/android-renewal-native-tma2-v0qhavpu",
+  "componentTestsPassed": 7
+}

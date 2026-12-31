@@ -5,4 +5,4 @@ await mkdir(destination, { recursive: true });
 for (const file of ["tm_crypto.js", "tm_crypto_bg.wasm"]) {
   await copyFile(new URL(file, source), new URL(file, destination));
 }
-console.info("Copied official wasm-bindgen web assets. Operational task encryption remains disabled.");
+console.info("Copied official wasm-bindgen web assets. Operational E2EE requires authenticated, verified device enrollment.");

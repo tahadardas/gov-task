@@ -117,6 +117,12 @@ Parser الحالي للسكربتات15 نجح تحت pwsh7.7.1، وgit diff --
 
 SQL quarantine017 يوقف pending Outbox deliveries أيضاً بـnext_attempt=infinity وcleared leases، بلا fake published_at؛ نجح صف اختبار واحد وold-column-absent snapshot. إعادة تسليم هذه notifications ليست تلقائية بعد استرداد الجهاز بل بمراجعة operator.
 
+## آخر متابعة A14 على020
+
+نجح Test-Recovery.mjs باستقلال كامل:32 جدولاً/28 غير فارغ، real Production020 TLS/RuntimeGuard وcertified WASM devices وWORK/FINANCE packets وexpense approved/immutable events وTMA2؛ encrypted age backup وclean restore وall hashes/relationships/audit وإلغاء access/refresh/MFA/recovery، و494 effective ACL entries تطابقت. Original token وvalid new-key JWT بsession القديم401، وإعادة API/worker مرتين بلا duplicate Outbox/occurrences. آخر backup0.602s وrestore0.650s وtechnical RTO14.054s، RPO0s للfixture quiesced فقط. التفاصيل وجدول counts في DISASTER-RECOVERY-AR؛ لا قياس client/Web/Android/root-custody recovery أو production SLA.
+
+يقرأ الاختبار helper prelude ولا يعدل tests/clients أو acceptance DBs، ويستخدم private copies للserver/WASM؛ لا whole source build أثناء agents. parent commit2613c33 محفوظ: API/nginx units فقط وnon-root/logging-off/JSON template/PS5-safe process handling. apksigner SDK37/version0.9 متاح الآن (الملاحظة القديمة عن عدم توفره تاريخية)، لكن immutable unsigned baseline مع checksum غير متاح تحت artifacts؛ لن نقرأ ongoing Android build outputs أو ندّعي signing test/production signing. Windows5 runtime وسيناريو client recovery تبقى غير مختبرة.
+
 ## حدود التحقق في هذه المهمة
 
 توفرت .NET 10.0.405 وPostgreSQL 18.7 وage v1.4.0. ثُبّت PowerShell v7.7.1 محمولاً في مجلد TMP المعتمد، من release GitHub الرسمي مع مطابقة SHA256 لملف hashes.sha256 الرسمي، دون sudo/cask. نجح parser للسكربتات الـ11 ونجحت Backup/Restore وSetup فعلياً على بيانات اصطناعية معزولة؛ التفاصيل والقياسات في دليل التعافي.

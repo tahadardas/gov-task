@@ -88,3 +88,58 @@ Fresh Setup مستقل نجح إلى017 في govtask_recovery17_bb52c516d9. أُ
 هذا **اختبار SQL quarantine مركز** وليس إعادة whole backup/restore017 أو API acceptance. آخر whole backup/restore المقاس أعلاه كان012. API الجديد يدير single-use refresh families/permissions وpersistent delivery/MFA؛ backup grants والسياسات للجداول الجديدة تُراجع مع migrations13–17 قبل backup إنتاجي. لا تحوّل refresh replay إلى retry تلقائي، ولا تستعد MFA pending أو recovery ticket صالحاً. Signed public crypto authority/revocation state يبقى metadata للمراجعة؛ SourceKeys/private MLS authority لا تُخزن على الخادم أو في النسخة. تبقى قنوات RESTRICTED مجمدة/blocked إلى استرداد managed devices وثقة العميل الحقيقية.
 
 Final package/build وSBOM للمرحلة الجديدة مؤجلان أثناء عمل agents الآخرين؛ لا نشر أو signing إنتاج. أدوات Sign/Verify تستخدم owner-provided keys خارج repo/package؛ لا يوجد CA/signing/private recovery key في الحزمة. Schema/source changes بعد الاختبارات تحتاج review وإعادة تمرين مناسبة، لا ادعاء أن قبول012 يثبت017.
+
+## A14 الكامل النهائي — schema020، بيانات حقيقية التشفير اصطناعية المحتوى
+
+نجح scripts/Test-Recovery.mjs باستخدام **prelude فقط** من test helper المشترك، دون تعديل/تشغيل بقية اختبارات119/310/89/70 أو أي fixture عميلة. نُسخت server Release binaries وWASM Node إلى مجلد خاص مع SHA256 مقارنة بالأصل، ثم أُنشئت DB جديدة crypto_6759f3ec5119 وترحيلات001–020 وحسابات Production منفصلة. لا gov data أو acceptance DB أو Android/Web build mutations، ولا whole package build أثناء UI agents.
+
+- Real Production Kestrel HTTPS وRuntimeGuard020 وGET ready200؛ owner/peer مسجلان عبر API مع credential من WASM authority.sign_cert وidentity.enroll، لا login-only أو fake certificate.
+- WORK/FINANCE groups فعلية من OpenMLS، key packages/claim/commit/welcome عبر API، ورسائل AEAD/AAD فعلية فُكّت على النظير. Expense واحدة approved:3 بحدثين immutable و3 FINANCE packets؛ WORK packet واحدة، receipt TMA2 حقيقية binary، expense link/download وattachment.open ناجحة.
+- MFA pending و10 backup codes وrecovery ticket وrefresh families/tokens أُنشئت عبر API/step-up/P256، لا مجرد rows خالية. أُوقف **API/worker الخاص بهذا الاختبار فقط**؛ أضيف pending lease اصطناعي بعد الوقف لاختبار pause، ثم ثُبّت snapshot.
+- LOGIN a14_backup_6759f3ec5119: current_user=session_user، عضوية واحدة rt_backup، بلا SUPER/BYPASS/CREATE/ownership. Counts/fingerprints لكل32 جدول تطابقت مع operator، ثم pg_dump --enable-row-security مباشرة إلى age. Recipient في public-recipient، private age key في private-recovery؛ ملفات client/TLS/JWT/role/wrapping secrets خارج backup.
+- Restore-Test الفعلية إلى DB فارغة مستقلة a14_restore_6759f3ec5119؛ hashes لكل encrypted archive وreceipt ciphertext مطابقة. لا raw dump على القرص ولا --clean أو restore فوق المصدر. manifest SHA256: `f3aebb1d72393d3c4f97646136b8769a1bb65415e213db27f0da7fc3aacbab2e`.
+- Counts/fingerprints لكل الجداول قورنت؛ immutable financial data/packet/attachment/history relationships محفوظة، audit الأصلي47 rows محفوظ bytes، وزاد20 metadata recovery events إلى67، كلها actor NULL/context={} وسلسلة SHA256 صحيحة. حالات access/refresh/MFA/recovery كلها ملغاة/مستهلكة، protected_seed ممسوحة، channels مجمدة، reminders ملغاة، pending Outbox paused/infinity وleases فارغة دون fake published_at.
+- لأن --no-acl مقصود، استُخرجت ACL metadata الأصلية المراجَعة من fixture المصدر وأعيدت في transaction مستقلة؛ شملت schema/table/column/function/sequence REVOKE/GRANT ولا role passwords. **494 effective ACL entries** تطابقت مع المصدر، وFORCE عاد لكل علاقة لديها RLS، وpublished Outbox الأصلي لم يتغير. لا تعِد migrations غير idempotent على snapshot كامل؛ default PUBLIC function EXECUTE بعد no-acl ليس بديلاً عن صلاحيات المصدر. Host الجديد اجتاز Production RuntimeGuard بحسابات non-owner/non-super.
+- Signing key الاختبارية دُوّرت؛ original access token أعطت401. ثم مُنحت JWT جديدة **valid HS256 signature under new issuer key** وclaims/session tuple القديم (بدون endpoint/backdoor)، فأعطت401 على auth/me وcontent أيضاً. هذا يثبت DB session/device invalidation لا مجرد فشل signature القديمة.
+- API/worker restart مرتان مع انتظار دورة5s لكل واحدة؛ Outbox8 وoccurrences0 بلا duplication أو resurrected state/leases. المصدر quiesced ظل بنفس all-table fingerprints. No new user/device enrollment أو automatic principal/root repair.
+
+| الجدول | source | restored |
+|---|---:|---:|
+| auth.app_user | 3 | 3 |
+| auth.device | 3 | 3 |
+| auth.device_challenge | 6 | 6 |
+| auth.mfa_backup_code | 10 | 10 |
+| auth.mfa_pending | 1 | 1 |
+| auth.organisation | 1 | 1 |
+| auth.recovery_ticket | 1 | 1 |
+| auth.refresh_family | 3 | 3 |
+| auth.refresh_token | 3 | 3 |
+| auth.session | 3 | 3 |
+| auth.user_permission | 0 | 0 |
+| core.attachment | 1 | 1 |
+| core.audit_event | 47 | 67 |
+| core.channel | 4 | 4 |
+| core.channel_device | 4 | 4 |
+| core.expense | 1 | 1 |
+| core.expense_event | 2 | 2 |
+| core.idempotency | 5 | 5 |
+| core.key_package | 2 | 2 |
+| core.key_package_claim | 2 | 2 |
+| core.membership_update | 2 | 2 |
+| core.obstacle | 0 | 0 |
+| core.obstacle_event | 0 | 0 |
+| core.packet | 4 | 4 |
+| core.schema_version | 20 | 20 |
+| core.task | 1 | 1 |
+| core.task_member | 1 | 1 |
+| core.task_transition | 2 | 2 |
+| core.welcome | 4 | 4 |
+| jobs.outbox | 8 | 8 |
+| jobs.reminder | 1 | 1 |
+| jobs.reminder_occurrence | 0 | 0 |
+
+**آخر قياسات A14:** backup0.602s، decrypt/restore/quarantine0.650s، technical RTO14.054s من بدء الاستعادة إلى checks/ACL/Production startup وrestart cycles (يتضمن11s انتظار مقصود). Technical RPO0s للfixture فقط: لم توجد writes بعد snapshot، وثبت المصدر unchanged؛ ليس offsite/production RPO SLA. لا تقارن هذه العينة الصغيرة بزمن disaster production.
+
+الدليل النهائي: TMP/opencode/govtask-a14-020-P2l5eJ/A14-RESULT.json؛ يحتوي counts/fingerprints/checks/times لا client secrets. Client secret state/TLS/DP/JWT/role secrets محفوظة خارج encrypted backup في private fixture directories، وليست أصول نشر. تبقى unmeasured: Web/Android/client MLS/MFA/key recovery، principal/root custody وإعادة اعتماد الأجهزة بعد quarantine، real user availability، offsite replication/cutover/production RTO. API ready/old tokens401 لا يعني أن مستخدماً أعيد تشغيله بنجاح؛020 governance fail-closed ولا automatic admin recovery.
+
+Baseline parent2613c33 (non-root API/nginx only، logging off، JSON Production template، PS5-safe process handling) محفوظ دون overwrite. apksigner الحالي SDK37/version0.9 اكتُشف، لكن لا immutable unsigned APK + prior SHA256 تحت artifacts حالياً؛ لا نقرأ active Android build output أو ننشئ substitute APK لإدعاء test signing. APK test مؤجل لحين نسخة ثابتة يوفرها المالك، ولا production signing keys أو generation/deploy. Whole package/source build ينتظر انتهاء UI agents؛ parent suite results ليست إعادة acceptance نفذناها هنا.

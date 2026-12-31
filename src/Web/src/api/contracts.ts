@@ -1,6 +1,7 @@
 import { ApiError, isRecord } from "./client";
 
-export type Session = { userId: string; deviceId: string; sessionId: string; role: string };
+export type Session = { userId: string; deviceId: string; sessionId: string; role: string; permissions?: string[] };
+export function permitted(session: Session | null, code: string): boolean { return session?.role === "principal" || session?.permissions?.includes(code) === true; }
 export type Task = { id: string; publicReference: string; phase: number; priority: number; dueAt: string; revision: number };
 export type Cursor = { dueAt: string; id: string };
 export type TaskPage = { items: Task[]; nextCursor: Cursor | null };
@@ -12,7 +13,8 @@ const integer = (value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): va
 
 export function parseSession(value: unknown): Session {
   if (!isRecord(value) || ![value.userId, value.deviceId, value.sessionId, value.role].every(v => typeof v === "string" && v.length > 0) || !["principal", "manager", "employee", "technical"].includes(value.role as string)) return invalid();
-  return { userId: value.userId as string, deviceId: value.deviceId as string, sessionId: value.sessionId as string, role: value.role as string };
+  if (value.permissions !== undefined && (!Array.isArray(value.permissions) || !value.permissions.every(code => typeof code === "string" && /^[a-z]+\.[a-z]+$/.test(code)))) return invalid();
+  return { userId: value.userId as string, deviceId: value.deviceId as string, sessionId: value.sessionId as string, role: value.role as string, ...(value.permissions !== undefined ? { permissions: [...new Set(value.permissions as string[])] } : {}) };
 }
 
 export function parseTaskPage(value: unknown): TaskPage {
@@ -32,6 +34,8 @@ export function parseTaskPage(value: unknown): TaskPage {
 }
 
 export function parseTask(value: unknown): Task { return parseTaskPage({ items: [value], nextCursor: null }).items[0]; }
+export type TaskDetail = Task & { ownerId: string | null };
+export function parseTaskDetail(value: unknown): TaskDetail { const item = parseTask(value); if (!isRecord(value) || (value.ownerId !== null && (typeof value.ownerId !== "string" || !value.ownerId))) return invalid(); return { ...item, ownerId: value.ownerId as string | null }; }
 
 export function taskPath(phase: string, cursor: Cursor | null): string {
   const query = new URLSearchParams({ limit: "50" });

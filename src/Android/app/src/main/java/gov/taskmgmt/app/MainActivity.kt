@@ -12,6 +12,10 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import android.net.Uri
 import gov.taskmgmt.app.data.TaskRepository
 import gov.taskmgmt.app.data.SessionStore
 import gov.taskmgmt.app.ui.TaskApp
@@ -20,6 +24,12 @@ import gov.taskmgmt.app.viewmodel.TaskViewModel
 class MainActivity : FragmentActivity() {
     private lateinit var model: TaskViewModel
     private var prompt: BiometricPrompt? = null
+    private data class Import(val task: String, val channel: String, val expense: String?, val uri: Uri? = null)
+    private var pendingImport: Import? = null
+    private val documentResult = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingImport = if (uri == null) null else pendingImport?.copy(uri = uri)
+        if (::model.isInitialized) deliverImport()
+    }
     private val credentialResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) authenticated() else model.unlockError()
     }
@@ -28,7 +38,10 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         model = ViewModelProvider(this, TaskViewModel.Factory(TaskRepository(SessionStore(applicationContext))))[TaskViewModel::class.java]
-        setContent { TaskApp(model, ::requestUnlock, ::confirmCredential) }
+        setContent { TaskApp(model, ::requestUnlock, ::confirmCredential, ::chooseDocument) }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.state.collect { state ->
+            if (state.signedIn && !state.locked && !state.busy) deliverImport()
+        } } }
     }
 
     override fun onStart() { super.onStart(); if (::model.isInitialized) model.prepare() }
@@ -39,7 +52,19 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
     override fun onUserInteraction() { super.onUserInteraction(); if (::model.isInitialized) model.touch() }
-
+    private fun chooseDocument() {
+        val state = model.state.value
+        if (state.locked || state.busy || state.selectedTask == null) return
+        pendingImport = Import(state.selectedTask.id, state.channel, state.invoiceExpenseId)
+        // Only explicit document import. Returning from this external picker requires app unlock again.
+        documentResult.launch(arrayOf("image/png", "image/jpeg", "image/webp", "application/pdf"))
+    }
+    private fun deliverImport() {
+        val state = model.state.value; val pending = pendingImport
+        if (pending?.uri != null && state.signedIn && !state.locked && !state.busy) {
+            pendingImport = null; model.importFile(pending.task, pending.channel, pending.expense, pending.uri)
+        }
+    }
     private fun authenticated() {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && model.state.value.locked) model.unlock()
     }

@@ -15,10 +15,12 @@ describe("official crypto worker boundaries", () => {
     expect(JSON.parse(encodeCommand({ op: "identity.create" }))).toEqual({ op: "identity.create" });
     expect(() => encodeCommand({ op: "identity.create", key: "never accepted" } as CryptoCommand)).toThrow();
     expect(() => encodeCommand({ op: "authority.generate" } as unknown as CryptoCommand)).toThrow();
+    expect(JSON.parse(encodeCommand({ op: "group.renew_credential", identity: "sealed-identity", group_id: "task:WORK", group: "sealed-group", credential: "signed-public-credential" })).op).toBe("group.renew_credential");
   });
   it("always blocks browser RESTRICTED and missing authenticated context", () => {
     expect(() => encodeCommand({ op: "group.create", identity: "", group_id: "task:RESTRICTED" })).toThrow();
     expect(() => encodeCommand({ op: "group.process", identity: "", group_id: "task:WORK", group: "", message: "" } as CryptoCommand)).toThrow();
+    expect(() => encodeCommand({ op: "local.open", aad: "gov-task-e2ee:v1:private-root-state", data: "" })).toThrow();
   });
   it("bounds requests by UTF-8 size and key package count", () => {
     expect(() => encodeCommand({ op: "local.seal", aad: "", data: "a".repeat(MAX_CRYPTO_REQUEST_BYTES) })).toThrow();

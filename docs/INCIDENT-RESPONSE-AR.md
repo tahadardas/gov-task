@@ -48,3 +48,5 @@
 هذه إضافات تشغيلية؛ الاختبارات الأخيرة كانت synthetic signature/HTTPS وquarantine017 فقط، لا حادث فعلي أو إعادة full acceptance أو deployment.
 
 عند استعادة persistent scheduling16 أوقف unpublished Outbox بـinfinity/cleared leases كما في SQL المراجع، لا بتعيين published_at كاذب. لا تستأنف notifications القديمة بعد إعادة enrollment دون مراجعة منع التكرار والعضوية؛ احتفظ بـoccurrence/audit history للأدلة.
+
+آخر تمرين020 استعمل DB جديدة وreal certified devices/MLS/TMA2 وexpense history مع age backup وrestore مستقل، و32 جدولاً/494 ACL entries وأصل audit47 ثم20 recovery metadata additions. Production restored API رفض old token وvalid new-key JWT مع old session بـ401؛ worker restartين لم يضاعفا Outbox/history، والمصدر لم يتغير. هذا ليس حادثاً فعلياً أو دليلاً على client/root-custody recovery أو production RTO: آخر technical RTO14.054s يتضمن11s انتظار اختبارات، وRPO0 للfixture quiesced فقط. راجع دليل التعافي والتزم independent approvals؛ لا تستعمل حذف/overwrite acceptance DB أو fake principal repair.

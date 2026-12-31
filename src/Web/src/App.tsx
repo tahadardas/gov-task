@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, ClipboardCheck, FileText, Gauge, Laptop, Menu, Shield, Users, X } from "lucide-react";
+import { Bell, CalendarDays, ClipboardCheck, FileText, Gauge, Laptop, Menu, Shield, Users, X } from "lucide-react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { LoginPage } from "./auth/LoginPage";
 import { ErrorState, Loading } from "./components/States";
@@ -12,7 +12,11 @@ import { UsersPage } from "./pages/UsersPage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { TaskDetailPage } from "./pages/TaskDetailPage";
 import { ReportsPage } from "./pages/ReportsPage";
-import { CryptoPage } from "./pages/CryptoPage";
+import { CryptoSetupPage } from "./pages/CryptoSetupPage";
+import { E2EEProvider } from "./e2ee/Context";
+import { permitted } from "./api/contracts";
+import { AuditPage } from "./pages/AuditPage";
+import { RemindersPage } from "./pages/RemindersPage";
 
 function AuthenticatedApp() {
   const { session, loading, error, refresh, logout } = useAuth();
@@ -28,8 +32,7 @@ function AuthenticatedApp() {
   if (error) return <main dir="rtl" className="login-screen"><ErrorState error={error} retry={refresh} /></main>;
   if (!session) return <LoginPage />;
   const current = route === "/login" ? "/dashboard" : route;
-  const manager = session.role === "manager" || session.role === "principal";
-  const nav = [["/dashboard", "لوحة القيادة", Gauge], ["/tasks", "المهمات", ClipboardCheck], ["/calendar", "التقويم", CalendarDays], ["/reports", "التقارير", FileText], ["/devices", "الأجهزة", Laptop], ["/crypto", "قدرات التشفير", Shield], ...(manager ? [["/users", "المستخدمون", Users] as const] : [])] as const;
+  const nav = [["/dashboard", "لوحة القيادة", Gauge], ["/tasks", "المهمات", ClipboardCheck], ["/calendar", "التقويم", CalendarDays], ["/reminders", "التذكيرات", Bell], ...(permitted(session, "reports.read") ? [["/reports", "التقارير", FileText] as const] : []), ...(permitted(session, "audit.read") ? [["/audit", "التدقيق", Shield] as const] : []), ["/devices", "الأجهزة", Laptop], ["/crypto", "هوية التشفير", Shield], ...(permitted(session, "users.manage") ? [["/users", "المستخدمون", Users] as const] : [])] as const;
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
       <button className="mobile-close" onClick={() => setMobileNav(false)} aria-label="إغلاق القائمة"><X /></button>
@@ -55,7 +58,7 @@ function AuthenticatedApp() {
       <div className="content">
         <NetworkState />
         {logoutError !== null && <p className="state error" role="alert">{errorMessage(logoutError)}</p>}
-        {current === "/dashboard" ? <DashboardPage /> : current === "/tasks" ? <TasksPage /> : current === "/calendar" ? <TasksPage calendar /> : current === "/users" ? <UsersPage /> : current === "/devices" ? <DevicesPage /> : current === "/reports" ? <ReportsPage /> : current === "/crypto" ? <CryptoPage /> : current.startsWith("/tasks/") ? <TaskDetailPage key={current} id={current.slice(7)} /> : <section className="state">
+        {current === "/dashboard" ? <DashboardPage /> : current === "/tasks" ? <TasksPage /> : current === "/calendar" ? <TasksPage calendar /> : current === "/reminders" ? <RemindersPage /> : current === "/users" ? <UsersPage /> : current === "/devices" ? <DevicesPage /> : current === "/reports" ? <ReportsPage /> : current === "/audit" ? <AuditPage /> : current === "/crypto" ? <CryptoSetupPage /> : current.startsWith("/tasks/") ? <TaskDetailPage key={current} id={current.slice(7)} /> : <section className="state">
           <h1>الصفحة غير موجودة</h1>
           <a href="/dashboard" onClick={event => { event.preventDefault(); navigate("/dashboard"); }}>العودة للوحة القيادة</a>
         </section>}
@@ -63,4 +66,4 @@ function AuthenticatedApp() {
     </main>
   </div>;
 }
-export default function App() { return <AuthProvider><AuthenticatedApp /></AuthProvider>; }
+export default function App() { return <AuthProvider><E2EEProvider><AuthenticatedApp /></E2EEProvider></AuthProvider>; }

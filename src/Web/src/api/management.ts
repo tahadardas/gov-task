@@ -3,6 +3,7 @@ export const roles = ["principal", "manager", "employee", "technical"] as const;
 export type User = { id: string; userName: string; displayName: string; role: string; enabled: boolean; revision: number };
 export type Device = { id: string; userId: string; approved: boolean; revoked: boolean; managed: boolean };
 export type Reminder = { id: string; kind: string; runAt: string; completed: boolean; cancelled: boolean };
+export type TaskMember = { personId: string; acknowledgedAt: string | null; lead: boolean; chat: boolean; moneyAccess: "none" | "read" | "write" | "approve" };
 export const uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 export function validUuid(value: unknown): value is string { return typeof value === "string" && new RegExp(`^${uuidPattern}$`).test(value) && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(value); }
 const fail = (): never => { throw new ApiError(502, "استجابة البيانات الوصفية غير صالحة."); };
@@ -23,6 +24,10 @@ export function parseReminders(value: unknown): Reminder[] { return items(value)
   if (!validUuid(item.id) || typeof item.kind !== "string" || typeof item.runAt !== "string" || !Number.isFinite(Date.parse(item.runAt)) || typeof item.completed !== "boolean" || typeof item.cancelled !== "boolean") return fail();
   return { id: item.id, kind: item.kind, runAt: item.runAt, completed: item.completed, cancelled: item.cancelled };
 }); }
+export function parseMembers(value: unknown): TaskMember[] {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) return fail();
+  return value.items.map(item => { if (!isRecord(item) || !validUuid(item.personId) || (item.acknowledgedAt !== null && (typeof item.acknowledgedAt !== "string" || !Number.isFinite(Date.parse(item.acknowledgedAt)))) || typeof item.lead !== "boolean" || typeof item.chat !== "boolean" || !["none", "read", "write", "approve"].includes(item.moneyAccess as string)) return fail(); return { personId: item.personId, acknowledgedAt: item.acknowledgedAt as string | null, lead: item.lead, chat: item.chat, moneyAccess: item.moneyAccess as TaskMember["moneyAccess"] }; });
+}
 export async function validateDevicePublicKey(value: string): Promise<void> {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length > 256) throw new ApiError(400, "المفتاح العام يجب أن يكون SPKI Base64 لمنحنى P-256.");
   try {

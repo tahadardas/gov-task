@@ -38,19 +38,24 @@ private interface NativeCrypto : Library {
 object CryptoCore {
     private val native: NativeCrypto by lazy { Native.load("tm_crypto", NativeCrypto::class.java) }
 
-    private fun take(ptr: Pointer, len: Long): ByteArray =
+    private fun take(ptr: Pointer, len: Long, maximum: Int): ByteArray =
         try {
+            require(len in 1..maximum.toLong()) { "Native output exceeds the operation-specific bound." }
             ptr.getByteArray(0, Math.toIntExact(len))
         } finally {
             native.tm_free(ptr, len)
         }
 
     fun call(request: JsonObject): JsonObject {
+        val op = request["op"]?.jsonPrimitive?.content ?: error("Missing native operation")
+        val maximum = if (op in setOf("attachment.seal", "attachment.open", "local.seal", "local.open")) NativeJsonBinary.outputLimit(op) else 4 * 1024 * 1024
         val input = request.toString().toByteArray(Charsets.UTF_8)
+        require(input.size <= maximum + NativeJsonBinary.METADATA_LIMIT)
         val length = LongByReference()
-        val ptr = native.tm_call(input, input.size.toLong(), length)
+        val ptr = try { native.tm_call(input, input.size.toLong(), length) } finally { input.fill(0) }
             ?: throw CryptoException("internal", "no response")
-        val response = Json.parseToJsonElement(take(ptr, length.value).toString(Charsets.UTF_8)).jsonObject
+        val output = take(ptr, length.value, maximum)
+        val response = try { Json.parseToJsonElement(output.toString(Charsets.UTF_8)).jsonObject } finally { output.fill(0) }
         if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
             throw CryptoException(
                 response["error"]?.jsonPrimitive?.content ?: "internal",
@@ -58,6 +63,14 @@ object CryptoCore {
             )
         }
         return response
+    }
+    fun binary(op: String, data: ByteArray, aad: ByteArray, key: ByteArray? = null): NativeJsonBinary.Result {
+        val input = NativeJsonBinary.input(op, data, key, aad)
+        val length = LongByReference()
+        val pointer = try { native.tm_call(input, input.size.toLong(), length) } finally { input.fill(0) }
+            ?: throw CryptoException("internal", "No native binary response")
+        val output = take(pointer, length.value, NativeJsonBinary.outputLimit(op))
+        try { return NativeJsonBinary.decode(op, output) } finally { output.fill(0) }
     }
 
     fun call(op: String, vararg args: Pair<String, Any?>): JsonObject {
@@ -85,7 +98,7 @@ object CryptoCore {
         val input = if (plaintext.isEmpty()) ByteArray(1) else plaintext
         val ptr = native.tm_attachment_seal(input, plaintext.size.toLong(), length)
             ?: throw CryptoException("seal", "attachment encryption failed")
-        val blob = take(ptr, length.value)
+        val blob = take(ptr, length.value, Tma2.MAX_ENVELOPE + 32)
         return blob.copyOfRange(0, 32) to blob.copyOfRange(32, blob.size)
     }
 
@@ -94,6 +107,6 @@ object CryptoCore {
         val length = LongByReference()
         val ptr = native.tm_attachment_open(key, sealed, sealed.size.toLong(), length)
             ?: throw CryptoException("auth_failed", "attachment was modified or key is wrong")
-        return take(ptr, length.value)
+        return take(ptr, length.value, Tma2.MAX_PLAINTEXT)
     }
 }

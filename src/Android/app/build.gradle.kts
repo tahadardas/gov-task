@@ -20,7 +20,11 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            val suffix = providers.gradleProperty("testApplicationSuffix").orElse(".debug").get()
+            require(suffix.matches(Regex("\\.[a-z][a-z0-9]*")))
+            applicationIdSuffix = suffix // Separate test installation/Keystore UID; no cloned identity.
+        }
     }
 
     buildFeatures { compose = true; buildConfig = true }
