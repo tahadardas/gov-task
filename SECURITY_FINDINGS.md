@@ -25,3 +25,7 @@
 | S14 | متوسطة | assets login حُجبت بسبب fallback authorization | أُصلحت باستثناء ملفات build المحدود؛ اختبار Production فعلي |
 | S15 | عالية | rls backup grants غير كافية |010 تعالج القراءة دون BYPASSRLS؛ اختبار portable read-only جارٍ |
 | S16 | عالية | مدير مشارك بكتابة مالية كان يستطيع الاعتماد دون تفويض approve مستقل | أُصلحت API وDB writer guard في011؛ negative/positive Production tests نجحت |
+| S17 | عالية | تغييرepoch منجهازمالكmetadata غيرعضوCrypto وGUCانتحالهويةDB |018تحققlivesessiontuple/cryptoScope وSQLguards؛ اختباراتسلبيةنجحت |
+| S18 | عالية | WORKreasons/obstacles لم تكنموحدةمعsequence/epoch/Outbox |019أصلحالحفظالذري/idempotency،310اختباراتخادمنجحت |
+| S19 | عالية | انتهاءDeviceCert بلاتحديثLeafقديوقفالمجموعات | group.renew_credential مدعوم؛35tests/WASM نجحت، UI/native runtime قيدالتحقق |
+| S20 | متوسطة | NginxغيرRoot يحاولفتحسجلوصولRoot افتراضياً | أُصلحhttp access_log off؛ اختبارLinuxnon-root ناجح |

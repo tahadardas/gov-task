@@ -1,5 +1,17 @@
 # نتائج الاختبارات الحالية
 
+## أحدث نتائج مستقلة
+- SBOM جديد560components، NuGetaudit نظيف وفقالمصدر؛ cargo-audit فحص176dependencies وأظهرتحذيرunmaintained RUSTSEC-2026-0173 بلاfixedupgrade، وليسنتيجةخاليةمنالتحذيرات.
+- أحدثخادم019: **310 assertions** فعلية نجحت؛ **89 compatibility assertions** معززة نجحت، و66 فحصMFA/recovery مثبتة عند018. أصبحت قراراتWORK والمعوقاتciphertext+sequence+outbox+history ذرية. لم تُضعفنتائجالرفض لتسهيلالتوافق.
+- Rust بعدcredentialrenewal: **35 tests** نجحت، WASM/Node renewal smoke نجح، ومرشحاAndroid الجديدان بُنيا معexports/16KiB/provenance. لا تخلط المرشحاتالجديدة معJNI المثبتةقبلالتجديد؛ Android ينسّق الإدخالوالاختبار.
+- Linux محلي: systemd-analyze verify نجح، وNginxnon-root syntaxtest نجح بعدإصلاحdefaultaccess-log؛ `docs/LINUX-VALIDATION-AR.md`. لا نشرولاServiceRuntimeAcceptance.
+- PowerShell15 scripts parser نجحتبعدتعديلBuild-Local، واكتشافJava21 عبرProcessStartInfo نجح دونNativeCommandError. Windows5.1 مازالغيرمختبر.
+- الخادم013–015:195 assertions عبرTLS/PostgreSQL/WASM، مع اعتمادEd25519 حقيقي وعصور/ماليات/refresh/RBAC؛ نجحت.
+- `tests/Api/security-enrolled.mjs`:89 assertions للرفض والتخزين، بشهادات أجهزة وعصور وإبطال موقع معزز؛ نجحت. السكربت التاريخيopaque لا يُقدّم كإثباتMLS.
+- `tests/Scheduling/run.sh`:70 فحصاً حقيقياً علىPostgreSQL18.7، وفيها استقبالSignalR عبرTLS، recurrence وleases وconditions؛ نجحت.
+- NDK29/Rust1.101: build locked لمعمارَيAndroid نجح، exports/ELF LOAD16KiB/source-lock-output hashes تحققت. هذا **ليس** اختبارTMA2 علىAndroid؛ instrumentation بعد إدخال المرشحات مطلوب.
+- ترخيصNDK29 وافق عليه المستخدم للتطوير المحلي فقط؛ تنزيله تحقّق بـHTTPS وبصمةSHA1 الرسمية، وSHA256 المحلية موثقة لربطالإصدار، لا يُدّعى أنها منشورة رسمياً.
+
 ## البيئة الحالية
 macOS ARM64؛ Node 22.22؛ .NET SDK 10.0.405؛ PostgreSQL 18.7؛ Rust 1.101.
 قاعدة مستقلة مؤقتة على loopback:55439، Unix socket في مجلد OS بصلاحية700، TCP يستخدم SCRAM. لا تغيير لقواعد المستخدم الأخرى.

@@ -1,5 +1,33 @@
 # حالة المشروع (يُستأنف العمل من هنا)
 
+## الحالة الأحدث — التنفيذ مستمر
+
+آخر تحديث: الخادم019 اختُبر بـ310 assertions و89 compatibility، وMFA/recovery66 عند018؛ Rustcredentialrenewal35/WASM/Node/مرشحاتAndroid نجحت. Web/Android فياختباراتالرحلةالتشغيلية. Linuxsystemdverify وNginxnon-root syntax نجحا بعدإصلاحسجلNginxالافتراضي، ولا يوجدنشر.15سكريبتPowerShellparsed، وBuildLocal يدعمdebug/unsignedrelease واكتشافJava17/21. تفاصيلالنتائجالأحدث فيTEST_RESULTS وLINUX-VALIDATION-AR.
+
+بعدإعادةالمحاولة نجحاستئنافRustوالخادم؛ لا تُعتبرحالةحدالإنفاقالسابقة مانعاًدائماً. الخادم ينفذworkflowآمناًلتعديلالأدوار/نقلملكيةالمهمات في020 جديدة، والعميلان يختبرانE2EE/TMA2 وتجديدالشهادات. SBOM560 وNuGetauditحديثان؛ CargoAudit أظهرunmaintained proc-macro-error2@2.0.1 بلاfix، موثقلا متجاهل. لا تشغّلBuildLocal فوقمصدرالعميلينالمتغير أو تنسبJNIقبلالتجديدإلىSource35.
+
+هذه الفقرة تتقدم على جميع checkpoints والسجل التاريخي أدناه. لم يطلب المستخدم إيقاف المهمة؛ أكد الاستمرار، وأسئلته عن الوقت كانت لطلب تحديث فقط.
+
+- الخادم: الهجرات013–015 وتنفيذ اعتماد MLS ومفتاح السلطة العام والإبطال الموقع وrefresh rotation وRBAC والتدقيق والتصدير أضيفت. **195 assertions** على TLS/PostgreSQL/WASM حقيقي و**89 assertions** بمدخلات معززة لاعتماد الأجهزة نجحت. تطوير MFA/استرداد الحساب وتقوية سياق RLS مستمر في هجرات جديدة، لا تعديل للهجرات المطبقة.
+- الجدولة:016 ووحدةScheduling مكتملتان؛ **70 فحصاً** نجحت، بينها recurrence وlease recovery وcondition checks واستقبال SignalR فعلي. الواجهات الجديدة تدمج هذه العقود.
+- Web/Android: ربط دورة MLS التشغيلية (اعتماد الشهادة، المسودة، العضوية، المحادثة، المرفقات والمالية) جارٍ. نتائج الواجهات السابقة لا تثبت هذه الرحلة الجديدة قبل اختبارها.
+- NDK29: **وافق المستخدم صراحة على الرخصة** للتثبيت والبناء والاختبار محلياً فقط. تنزيل Google عبرHTTPS وبصمةSHA1 المنشورة تحققا؛SHA256 محلية موثقة وليست بصمة رسمية مزعومة. بُني ABI الاثنان معRust1.101/API26 ومحاذاة16KiB وصادراتC الصحيحة. إدخالJNI منسق ثم instrumentation/TMA2 مطلوبان؛ لا تعتبر البناء وحده توافقاً.
+- المرشح ARM64: `8f5ed5b0fb94c85deb49380e22e8a9f3cc0fd5ddb1d0532cfb5fb7ac4d0b503d`؛ x86_64: `47b13cb8b1c9f30cbcb2fb02b70a53d92bf9138790be3d754a1a5ddd6c149249`. المرشحات/provenance والنسخ القديمة في مجلدopencode المؤقت، لا مفاتيح إنتاج.
+- السكربتات: مرحلة إضافية لإنشاء HTTPS تجريبي واضح وتوقيع/تحقق إصدار بمفاتيح يوفرها المالك، واستعادة refresh/MFA/recovery state بأمان. لا نشر أو دفع إلى GitHub.
+
+### توزيع الملفات الجاري — لا تعدّل ملفات وكيل آخر
+
+| المسار | الوكيل/الجلسة | العمل |
+|---|---|---|
+| src/Server باستثناءScheduling وReminderWorker و016 | ses_d347a8d36ffeqx50EFg2j8QqWj | اعتمادMLS، الهوية، permissions، MFA/recovery، RLS |
+| src/Web | ses_d34af0029ffeXosrDF26uooFAZ | دورةE2EE حقيقية وواجهات/تصدير |
+| src/Android عداJNI | ses_d34aee5bbffeGzBYSq0MNkxlt1 | دورةE2EE وKeystore وinstrumentation |
+| src/Crypto + JNI المنسقة | ses_d34ad0c54ffe18sR6Ii39rsy60 | نشر المرشحات المبنية بعد إعادة فحصprovenance |
+| Scheduling/ReminderWorker/016 وtests/Scheduling | ses_d347227adffeKRUpLTIZmKQc5b | مكتمل70 فحصاً؛ لا تعديل متعارض |
+| scripts/deploy وأدلة المشغل/التعافي | ses_d34aec719ffeu7yKgMNON1CbCI | TLS/release verification واستعادةمحدثة |
+
+الخطوة التالية للأب: استلام نتيجة نسخJNI وإبلاغ Android للاختبار؛ مراجعة نتائج الهوية/واجهاتE2EE عند وصولها؛ تحديثSBOM والوثائق وcommits لكل وحدة مكتملة. لا تعِد التحليل من الصفر ولا توقف التنفيذ عند هذا checkpoint. Windows5.1/Wi-Fi/هاتفحقيقي والمراجعةالأمنيةالمستقلة تظل اختبارات/اعتمادات خارجية غير منجزة.
+
 ## الجلسة الحالية — فرع implementation/security-hardening
 
 **تتقدم هذه الفقرة على السجل التاريخي أدناه.** البيئة الحالية macOS، والمستودع نظيف عند البدء من `2ac4fb4`. الأدوات والاختبارات السابقة على Windows لا تعد أدلة لهذه الجلسة. اقرأ `EXECUTION_PLAN.md` و`IMPLEMENTATION_PROGRESS.md` و`SECURITY_FINDINGS.md` و`TEST_RESULTS.md` للاستئناف. المرحلة الحالية: إغلاق العيوب الحرجة بالخادم ثم مهاجرة جديدة دون تغيير 001. لا حزمة artifacts محلية ولا خدمات سابقة عاملة مؤكدة.

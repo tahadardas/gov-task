@@ -1,0 +1,112 @@
+# Include in nginx's http context. REVIEW ONLY; replace reserved domain and TLS paths.
+# Pair with non-root govtask-nginx.service (only CAP_NET_BIND_SERVICE for 443).
+# Application and nginx master/workers run non-root. No HTTP/80 listener is created.
+map $http_origin $govtask_origin_denied {
+    default 1;
+    "" 0; # Native clients/health probes may have no Origin; authentication is still required.
+    "https://govtask.example.invalid" 0;
+}
+map $http_host $govtask_host_denied {
+    default 1;
+    "govtask.example.invalid" 0;
+    "govtask.example.invalid:443" 0;
+}
+limit_req_zone $binary_remote_addr zone=govtask_api:10m rate=10r/s;
+map $http_upgrade $govtask_upgrade {
+    default "";
+    ~*^websocket$ websocket;
+}
+map $govtask_upgrade $govtask_upstream_connection {
+    default close;
+    websocket upgrade;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name govtask.example.invalid;
+    ssl_certificate /etc/govtask/tls/fullchain.pem;
+    ssl_certificate_key /etc/govtask/tls/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    server_tokens off;
+    root /opt/govtask/api/wwwroot;
+    index index.html;
+    # Kestrel bounds the whole request; encrypted attachment bytes are separately limited to25MiB.
+    client_max_body_size 36m;
+    client_body_timeout 30s;
+    send_timeout 30s;
+    keepalive_timeout 30s;
+    if ($govtask_host_denied) { return 421; }
+    if ($govtask_origin_denied) { return 403; }
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types gov-task-worker" always;
+
+    # Minimise metadata: no request URI, query string, cookies, bearer tokens or bodies.
+    access_log off;
+    error_log /var/log/govtask-nginx/error.log warn;
+
+    location /api/ {
+        limit_req zone=govtask_api burst=30 nodelay;
+        proxy_pass https://127.0.0.1:5080;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 2;
+        proxy_ssl_server_name on;
+        proxy_ssl_name localhost;
+        proxy_ssl_trusted_certificate /etc/govtask/tls/api-ca.pem;
+        proxy_http_version 1.1;
+        proxy_set_header Host govtask.example.invalid;
+        proxy_set_header X-Forwarded-Host govtask.example.invalid;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_set_header Upgrade $govtask_upgrade;
+        proxy_set_header Connection $govtask_upstream_connection;
+        proxy_read_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        # One browser origin, no cross-origin credential grants.
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        proxy_hide_header Content-Security-Policy;
+        proxy_hide_header Strict-Transport-Security;
+        add_header Cache-Control "no-store" always;
+        # nginx add_header inheritance: repeat required security headers here.
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types gov-task-worker" always;
+    }
+    # Health lives outside /api/. Keep it HTTPS and same origin; ready checks the DB.
+    location /health/ {
+        proxy_pass https://127.0.0.1:5080;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 2;
+        proxy_ssl_server_name on;
+        proxy_ssl_name localhost;
+        proxy_ssl_trusted_certificate /etc/govtask/tls/api-ca.pem;
+        proxy_set_header Host govtask.example.invalid;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Forwarded "";
+    }
+    location = /index.html {
+        expires off;
+        try_files $uri =404;
+    }
+    location ~ /\. { deny all; }
+    location / { try_files $uri $uri/ /index.html; }
+}

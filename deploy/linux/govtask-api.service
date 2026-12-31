@@ -1,0 +1,45 @@
+# REVIEW TEMPLATE ONLY. Provision users, directories, dotnet and secrets separately.
+[Unit]
+Description=GovTask API (non-root, behind same-origin TLS proxy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=govtask-api
+Group=govtask-api
+WorkingDirectory=/opt/govtask/api
+ExecStart=/usr/bin/dotnet /opt/govtask/api/TaskManagement.Api.dll
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=https://127.0.0.1:5080
+Environment=ASPNETCORE_WEBROOT=/opt/govtask/api/wwwroot
+EnvironmentFile=/etc/govtask/api.env
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+StateDirectory=govtask-api
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0
+TasksMax=256
+StandardOutput=journal
+StandardError=journal
+# .NET JIT needs executable mappings: do not enable MemoryDenyWriteExecute blindly.
+
+[Install]
+WantedBy=multi-user.target

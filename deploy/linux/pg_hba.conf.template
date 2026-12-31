@@ -1,0 +1,11 @@
+# REVIEW ONLY. Merge deliberately with the DBA-managed cluster configuration.
+# PostgreSQL TLS and certificates must be provisioned externally first.
+local   all       postgres                          peer
+local   all       all                               reject
+hostssl gov_task  rt_api       127.0.0.1/32          scram-sha-256
+hostssl gov_task  rt_identity  127.0.0.1/32          scram-sha-256
+hostssl gov_task  rt_scheduler 127.0.0.1/32          scram-sha-256
+hostssl gov_task  rt_backup    127.0.0.1/32          scram-sha-256
+# Add explicit database/restore/migration role rules only for authorised maintenance.
+host    all       all          0.0.0.0/0             reject
+host    all       all          ::/0                  reject
