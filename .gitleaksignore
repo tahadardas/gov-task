@@ -1,0 +1,8 @@
+# Reviewed exact historical false positives only; no path/rule/global suppression.
+# Public SHA256 of TaskManagement.Api.csproj in benchmark provenance.
+82c724f5bae6644ca1a7cbf1bf27c47312275e27:tests/Performance/results/schema020/fixture-verification.json:generic-api-key:28
+# Public SHA256 of api.rs in native build/copy provenance, not an API credential.
+47a6644992a24e50635a4736872caa28caa11235:tests/Crypto/android-native-copy-receipt.json:generic-api-key:45
+47a6644992a24e50635a4736872caa28caa11235:tests/Crypto/android-renewal-build-receipt.json:generic-api-key:37
+# Original repository Cargo.lock dependency names libcrux-secrets/libcrux-sha3.
+5722769efe11aca244cb8e76513eb59adb903138:src/Crypto/Cargo.lock:generic-api-key:879

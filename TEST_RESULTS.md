@@ -8,6 +8,7 @@
 - `Build-Local.ps1 ... artifacts/Stable-Checkpoint-020 -AndroidJavaToolchainVersion21`: نجحAPI/Web/debug/unsignedRelease بعدإصلاحSDKautodiscovery؛ لا SSL/authorization guard مخفف.
 - Gitleaksstaged scan:0leaks؛ narrowsecretscan:0findings. لايحلّانمحلscanمستقلللصور/binaries/كلالسياسات.
 - SBOM560component وإثباتAPKhashes مطابقانAndroidFrozenrecord. ملفاتoutputغيرtracked؛publicdebugCAالمحددة فقط وprovenanceJSONمختارة جاهزةللـcommit.
+- Gitleakshistory15commits فُحصت:4 إنذاراتكاذبةمراجعة (3SHA256provenance وCargo.locklibcruxdependency names). استُثنيتfingerprints الدقيقةفقط في.gitleaksignore دونpath/rule suppression؛ لا ادعاءأنالإنذاراتالأصليةلمتظهر.
 
 ## أحدث نتائج مستقلة
 - Web107tests/build/audit نجحت. UIحقيقية:115USDapproved و40EURpendingمنفصلة، وفاتورةTMA2. Clientrecoveryلـprofileمعتمدجديدنفسuser:21historicalmessages+fileSHA256مطابق، persistedafterreload بلاoldwrappingkey؛ authoritypinunchanged ولاoldMLSidentity/writerclone. OriginalLostFixtureuntouched/notrecovered. لا تعميمعلىprivateSaveأوالقبولالكاملقبلالاختبار.

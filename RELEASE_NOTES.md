@@ -17,6 +17,7 @@
 - Schema020performance10k/20k/60k/100k، وbackup/restore32جدولاً/494ACL/oldsession401/restartnoduplicate. LinuxNginxnon-root/Systemd syntax نجحا محلياً.
 - الحزمة الموحدة `artifacts/Stable-Checkpoint-020/` بُنيت منSource مجمدة. كشفت محاولةالأولىعدم اكتشافSDK؛ أُصلح الكشف وإعادةبيئةالمشغّل، ثمنجحالبناء. SBOM560components داخلالحزمة.
 - فحصGitleaks staged: noleaks، وفحصأنماطضيقة:0findings. NuGet/npm audits نظيفةوفقالمصادر. CargoAudit تحذيرunmaintainedproc-macro-error2 بلاfixedupgrade؛ بعضتراخيص/provenance تحتاجمراجعة.
+- فحصGitHistory أظهر4false positives:بصماتprovenanceSHA256 واسمdependencylibcrux؛ الاستثناءات.bounded byexactfingerprintsفي.gitleaksignore، وليستتعطيلاًللفحصأوقواعده.
 
 ## حدود معروفة
 - TaskWebtest انتهى بأمان فيReview/revision6؛ HTTP429 أوقفconfirmation. Closure/liveReports/privateSave/MFAوcomprehensiveUInegatives ليستaccepted.
