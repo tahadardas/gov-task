@@ -5,15 +5,57 @@
 | المرحلة | الحالة | ملاحظات |
 |---|---|---|
 | 0 فحص البيئة والخطة | IMPLEMENTED | .NET 10.0.402 في `%USERPROFILE%\.dotnet`؛ PG 18.1؛ Rust 1.100؛ NDK 29 |
-| 1 قاعدة البيانات والخادم و HTTPS | IN_PROGRESS | |
-| 2 الهوية والأجهزة | NOT_STARTED | |
+| 1 قاعدة البيانات والخادم و HTTPS | IN_PROGRESS | PostgreSQL 18 مستقل يعمل على 55432، والمهاجرة وكتابة/قراءة/تدقيق API اختُبرت؛ HTTPS LAN لم يُنفذ |
+| 2 الهوية والأجهزة | NOT_STARTED | JWT middleware موجود كحد أدنى؛ إنشاء الهوية والاقتران وMFA لم يُنفذ |
 | 3 بوابة التشفير Windows↔Android | **TESTED** | `cargo test` 13/13؛ `tests/EndToEndTests/Test-CryptoInterop.ps1` نجح على محاكي Android 16. لم يُختبر على هاتف حقيقي. |
-| 4 المهمات والتذكيرات | NOT_STARTED | |
+| 4 المهمات والتذكيرات | IN_PROGRESS | إنشاء مهمة مشفرة، تخزين PostgreSQL، revision acknowledgement وتدقيق أساسي تعمل؛ التذكيرات والعامل غير منفذين |
 | 5 المحادثة والمرفقات والمزامنة | NOT_STARTED | |
 | 6 المالية والتقارير | NOT_STARTED | |
-| 7 الواجهات | NOT_STARTED | |
+| 7 الواجهات | IN_PROGRESS | React RTL بُني بنجاح، وCompose APK بُني بنجاح؛ الربط بالخدمات غير مكتمل |
 | 8 الاختبارات والنسخ الاحتياطي | NOT_STARTED | |
-| 9 البناء والتسليم | NOT_STARTED | |
+| 9 البناء والتسليم | IN_PROGRESS | API/Web/Android artifacts built locally; LAN packaging and production verification remain |
+
+## تحديث جلسة 2026-12-31
+
+- الحزمة: فُكّت بأمان في `artifacts/GovTask-Codex/` (مستبعدة من Git)، وتمت معاينة `01-web-manager.png` و`02-android-manager.png` و`03-android-employee.png` و`04-android-task.png` و`eagle-gold.png`.
+- الملفات الجديدة: `src/Web/**`, `src/Server/TaskManagement.Api/**`, `src/Android/app/src/main/java/gov/taskmgmt/app/MainActivity.kt`, موارد Android، و`scripts/{Doctor,Setup-Local,Build-Local,Start-Local,Stop-Local,Test-Local,Backup-Local,Restore-Test}.ps1`.
+- اختبارات ناجحة: `npm run build` (Vite production)، `C:\Users\BIG\.dotnet\dotnet.exe restore/build` (API net10.0 بلا تحذيرات)، `src\Android\gradlew.bat :app:assembleDebug --write-locks` (BUILD SUCCESSFUL)، وفحص API loopback السابق: health/runtime/tasks = HTTP 200.
+- اختبارات إضافية: `cargo test -p tm-crypto` = 13 passed، `scripts/Test-Local.ps1` = ناجح، وتشغيل/إيقاف `scripts/Start-Local.ps1` و`scripts/Stop-Local.ps1` = نجح مع تحرير المنافذ.
+- بناء التسليم الكامل `scripts/Build-Local.ps1` = نجح (API Release + web dist + Android debug APK).
+- تشغيل PostgreSQL 18 المستقل و`Setup-Local.ps1` = نجح، مع إعادة تشغيل API واحتفاظ صفوف المهمة.
+- اختبار DB API = إنشاء ciphertext عربي base64، `core.task` حفظ 30 بايت، `core.audit_event` سجل حدثين، acknowledgement رفع revision إلى 2، وrevision قديم أعاد 409.
+- `Backup-Local.ps1` أنشأ نسخة DPAPI مشفرة، و`Restore-Test.ps1` استعادها إلى قاعدة مستقلة `gov_task_restore_20261231114232` مع صفين. ظهر خطأ sequence صفري عولج بإصلاح sequence والتحقق من الصفوف.
+- أضيف فحص health من لوحة React، وCORS للـ loopback، وظهر في المتصفح `API متصل` بعد تشغيل الخدمات.
+- الجولة الأخيرة `scripts/Test-Local.ps1`: API/Web build نجح، PostgreSQL row count=2، mode=LocalLan، والمنافذ 5080/5173/55432 تستمع على loopback فقط؛ HTTPS ما زال غير مفعّل.
+- الخدمات المحلية الحالية متروكة عاملة على loopback فقط لتجربة المستخدم. أوقف API/Web بـ `scripts/Stop-Local.ps1`، وأوقف قاعدة البيانات أيضًا بإضافة `-StopDatabase`.
+- مخرج: `artifacts/LocalLan/GovTask-debug.apk`، SHA-256 `FEB6D89714DD451B929A6CFB34FC3559255383FF74E280A73651BBD2EF40BE8E`.
+- عوائق مثبتة: PostgreSQL 18 موجود ويعمل من مسار التثبيت على 55432، لكنه ليس على PATH. HTTPS LAN وAndroid emulator والهاتف الفعلي غير متاحة للاختبار. لا يوجد WASM/Web Worker أو MLS بين Web وAndroid بعد.
+
+## سجل قبول مختصر
+
+| المعيار | الحالة | الدليل/سبب التعذر |
+|---|---|---|
+| A01 | IN_PROGRESS | عُنقود مستقل ومهاجرة قابلة لإعادة التشغيل، وإنشاء API ثم إعادة تشغيله مع بقاء الصف نجح؛ الهوية والتجربة الكاملة لم تكتمل |
+| A02 | IN_PROGRESS | نواة Rust/Android القديمة موجودة؛ APK Compose بُني؛ WASM ومتصفح حقيقي لم يُختبرا |
+| A03 | BLOCKED | لا يوجد مسار تأسيس/اقتران/MFA فعلي |
+| A04 | IN_PROGRESS | إنشاء مهمة مشفرة عبر API، بقاءها في PostgreSQL، وتأكيد الاستلام مع تعارض revision اختُبرت؛ لا Android↔API عبر HTTPS |
+| A05 | BLOCKED | لا توجد قناة Web↔Android فعلية أو WASM |
+| A06 | BLOCKED | صلاحيات القنوات وتقييد RESTRICTED لم تُنفذ في API |
+| A07 | BLOCKED | إلغاء الجهاز/تجميد القناة غير منفذ |
+| A08 | BLOCKED | العامل الدائم غير موجود |
+| A09 | BLOCKED | سير المعوق/الإرجاع غير منفذ |
+| A10 | BLOCKED | المالية والمبالغ المشفرة غير منفذة |
+| A11 | BLOCKED | idempotency في عقد الحزم فقط؛ لا سجل مالي |
+| A12 | BLOCKED | لا مزامنة/Outbox/SignalR |
+| A13 | IN_PROGRESS | عينة عربية أُرسلت base64 opaque، وتحققنا من طول ciphertext في PostgreSQL وعدم وجود النص؛ فحص السجلات والنسخ والتنبيهات لم يكتمل |
+| A14 | IN_PROGRESS | نسخة DPAPI واستعادة إلى قاعدة مستقلة نجحت مع تحقق صفين؛ إلغاء الجلسات واستعادة محتوى العميل لم يُختبرا |
+| A15 | IN_PROGRESS | معاينة التصميم وواجهة RTL وAPK بُنيا؛ لا لقطات مقارنة آلية |
+| A16 | BLOCKED | لا قاعدة اختبار لقياس الأداء |
+| A17 | IN_PROGRESS | APK وweb/API build وStart/Stop نُفذت؛ PostgreSQL LocalLan يعمل، لكن حزمة HTTPS/LAN الإنتاجية لم تُختبر |
+
+### نقطة الاستئناف
+
+أكمل identity service وdevice binding وMFA، ثم أنشئ شهادة TLS SAN لعنوان LAN واربط Android بها. بعد ذلك نفّذ WASM/OpenMLS داخل Web Worker واختبر تبادل رسالة وملف عربي بين Web وAndroid قبل فتح A05.
 
 ## أوامر مفيدة
 - بناء التشفير: `scripts\Build-Crypto.ps1`

@@ -14,3 +14,10 @@ secrets/
 runtime/
 artifacts/
 *.log
+/GovTask-Codex.zip
+artifacts/
+node_modules/
+dist/
+*.tsbuildinfo
+src/Web/vite.config.js
+src/Web/vite.config.d.ts
