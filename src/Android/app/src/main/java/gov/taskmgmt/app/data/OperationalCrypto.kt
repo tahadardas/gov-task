@@ -12,7 +12,13 @@ import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
 
-data class EnrollmentStatus(val fingerprint: String = "", val status: String = "Not requested", val ready: Boolean = false, val pendingTasks: List<String> = emptyList())
+data class EnrollmentStatus(
+    val fingerprint: String = "",
+    val status: String = "Not requested",
+    val ready: Boolean = false,
+    val pendingTasks: List<String> = emptyList(),
+    val verificationCode: String? = null,
+)
 data class ChannelMessage(val id: String, val type: String, val text: String, val sender: String, val status: String, val replyTo: String? = null, val hasAttachment: Boolean = false)
 data class ObstacleView(val id: String, val severity: Int, val revision: Long, val resolved: Boolean, val description: String?, val resolution: String?, val canResolve: Boolean = false)
 
@@ -60,13 +66,16 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
     private fun requireReady(s: Map<String, JsonElement>) { require(field(s, "certified") == "true" &&
         (field(s, "certExpires")?.toLong() ?: 0) > Instant.now().epochSecond) { "A current encryption certificate and fingerprint pin are required." } }
     private fun fingerprint(key: String) = MessageDigest.getInstance("SHA-256").digest(bytes(key)).joinToString("") { "%02x".format(it) }
-    private fun status(s: Map<String, JsonElement>): EnrollmentStatus = EnrollmentStatus(field(s, "candidate")?.let(::fingerprint) ?: "",
+    private fun status(b: Binding, s: Map<String, JsonElement>): EnrollmentStatus = EnrollmentStatus(field(s, "candidate")?.let(::fingerprint) ?: "",
         when { field(s, "certified") == "true" && array(s, "packages").any { field(it.jsonObject, "attempted") == "true" && field(it.jsonObject, "published") != "true" } -> "Verified certificate / pinned authority; package publication outcome uncertain (existing groups only)"
             field(s, "certified") == "true" -> "Verified certificate / pinned authority"
             field(s, "candidate") == null -> "Organization root not established by the primary Web device"
             field(s, "pinned") == null -> "Compare fingerprint through a trusted channel, then explicitly pin"
             else -> "Pending principal approval of this device's MLS identity" }, field(s, "certified") == "true",
-        obj(s, "creates").filterValues { field(it.jsonObject, "status") != "complete" }.keys.toList())
+        obj(s, "creates").filterValues { field(it.jsonObject, "status") != "complete" }.keys.toList(),
+        verificationCode = field(s, "mlsPublicKey")?.let { localKey ->
+            CryptoCore.call("cert.code", "mls_key" to localKey, "auth_key" to b.authSpki).string("code")
+        })
 
     suspend fun enrollment(token: String): EnrollmentStatus = work { b, s, check ->
         if (field(s, "identity") == null) {
@@ -144,15 +153,15 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
                 save(b, s, check)
             }
         }
-        status(s)
+        status(b, s)
     }
     suspend fun pin(fingerprint: String): EnrollmentStatus = work { b, s, check ->
         val candidate = field(s, "candidate") ?: error("Load the organization authority first.")
         require(fingerprint.trim().lowercase() == fingerprint(candidate)) { "Fingerprint confirmation mismatch." }
         require(field(s, "pinned") == null || field(s, "pinned") == candidate) { "Authority pins cannot be replaced." }
-        s["pinned"] = JsonPrimitive(candidate); save(b, s, check); status(s)
+        s["pinned"] = JsonPrimitive(candidate); save(b, s, check); status(b, s)
     }
-    suspend fun cachedEnrollment(): EnrollmentStatus = work { _, s, _ -> status(s) }
+    suspend fun cachedEnrollment(): EnrollmentStatus = work { b, s, _ -> status(b, s) }
     suspend fun createContentArchive(recoveryKey: ByteArray, offlineCustodyConfirmed: Boolean): String = work { b, s, check ->
         requireReady(s); require(offlineCustodyConfirmed) { "Keep the random recovery key separately in owner-protected offline custody first." }
         val archive = recovery ?: error("Private archive store unavailable.")
@@ -233,7 +242,7 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
         } })
         s["employeeRenewalPrepared"] = JsonPrimitive(true)
         save(b, s, check) // Identity and all new private packages durable before public publication.
-        status(s)
+        status(b, s)
     }
     suspend fun rejoinWelcome(token: String, task: String, channel: String) = work { b, s, check ->
         requireReady(s); val gid = MessageContext.group(task, channel); val all = groups(s)

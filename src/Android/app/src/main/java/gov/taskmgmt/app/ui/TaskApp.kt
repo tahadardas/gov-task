@@ -242,6 +242,12 @@ private fun Account(state: AppState, model: TaskViewModel) {
         if (state.identity?.role in setOf("employee", "technical")) OutlinedButton(onClick = model::prepareEmployeeRenewal, enabled = !state.busy) { Text("إعداد شهادة وحزم جديدة بنفس الهوية؛ بانتظار إعادة الإضافة") }
         state.enrollment?.let { enrollment ->
             Text(enrollment.status)
+            enrollment.verificationCode?.let { code ->
+                Text("رمز مطابقة مفتاحي هذا الجهاز (SAS) للمقارنة المباشرة مع المسؤول")
+                Text(code, style = MaterialTheme.typography.titleLarge.copy(
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+                ))
+            }
             enrollment.pendingTasks.forEach { id -> OutlinedButton(onClick = { model.resumeTask(id) }, enabled = !state.busy) { Text("تسوية المسودة المحفوظة: $id") } }
             if (enrollment.fingerprint.isNotEmpty()) {
                 SelectionContainer { Text("SHA-256: ${enrollment.fingerprint}") }
