@@ -1,0 +1,16 @@
+bin/
+obj/
+target/
+build/
+.gradle/
+local.properties
+*.pfx
+*.p12
+*.key
+*.pem
+*.keystore
+*.jks
+secrets/
+runtime/
+artifacts/
+*.log
