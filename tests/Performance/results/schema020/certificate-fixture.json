@@ -1,0 +1,27 @@
+{
+  "database": "gov_task_perf_20261231153110_11344",
+  "verifiedCertificates": 11,
+  "authorityPublicSha256": "bad72898607a8bda405dbd35ebdcc297c2af0d90c9174b8204a50d2a0519ca36",
+  "certificateSha256": [
+    "3e8a1349ed9260342f2c5efd0a7d20fcd6d8921351f785cfdd654922b294da8c",
+    "32e48104a84d07f6cb6e022ef2abbf94b024cdcad873a3bb404a7f7ad8efdfad",
+    "509cc641929fb0fac128c6a545525ca0ca903827117cedd9ab39b1c6780bf931",
+    "f36e64880950c912155ef2c781927bd99c9b0ae894b046e85c2b008913c7f267",
+    "800b989df7a53ac0b92e33baa4af421b5d9f78225af8a241067f4698eef3c8b0",
+    "36ad64205d3d85c8ff6149114179b45f671ec0d1c6be5aa304c282243397c934",
+    "f55306988892117ce36c8b9f3d8fb21b026a2167e3e13bce8fda55869b07a6ee",
+    "3d6df3376fb3ff3a1ef08343a438e84a0d26b57bec68318e479adacb498fce0c",
+    "fc949837586ac696cd120e373496921623f3d69320f4af1a4719123f9bbcf7b8",
+    "701e17aef21ea75619839ece49cfaf9a47c793104be69e7aedfba8f1d0dfd171",
+    "f95b5c6f4c4ca888394b456653948e01a33ca611c9529e643c81efb9c3882bc3"
+  ],
+  "issuedAtUtc": "2026-12-31T14:31:10.000Z",
+  "expiresAtUtc": "2027-01-01T14:31:10.000Z",
+  "checks": [
+    "actual WASM authority.generate/sign_cert/cert.verify",
+    "11 exact certificate field matches",
+    "P-256 SPKI, requested MLS public key, expiry, managed flag and admin/role match",
+    "Only public authority and signed public credentials persisted in database"
+  ],
+  "limitations": "Administrator-created performance-only SQL sessions, not login or server enrollment verification. No MLS groups or cryptographic packet workload."
+}

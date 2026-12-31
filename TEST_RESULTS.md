@@ -1,6 +1,8 @@
 # نتائج الاختبارات الحالية
 
 ## أحدث نتائج مستقلة
+- Performanceschema020:10k tasks/20k memberships/60k reminders/100k packets و11WASM-signedcertificates حقيقية؛144plans+36workerplans. Median/P95DBms:principal0.043/0.057، employee0.405/0.472، packets0.184/0.194، dispatcher5.178/5.963.100processed=60emitted+40skipped فيtransactionsrolledback. لاcold-cache أوUI/HTTPclaim؛ `tests/Performance/results/schema020/`.
+- Web100tests/build/audit ناجحة. readiness020نجحتعبرTLS؛اختبارالرحلةتعذربمفاتيحالمتصفحالمفقودة. توجد موافقةعلىfixture/profileجديدين منفصلين معحفظالقديمة؛ لا يُسجلذلكاسترداداًللمحتوىالمفقود.
 -020:119 checks فعليةTLS/PostgreSQL/MLS و89compatibility نجحت؛ safeRoleChange/ownerTransfer/revision/signedrevocations/currentCryptoMembership، ولاimplicitkeys. Fixturesالعميلين يمكنترقيتهما، ولاينبغيتخفيفالـguard.
 - Web95tests/build/audit ناجحة؛ ChromeHTTPS/TrustedTypes smoke يمنعفتحkeyscopeبلامصادقة. هذا ليس full live journey: fixture019 مقابلDLLيتطلب020، دونتخفيفguard؛ `src/Web/IMPLEMENTATION-STATE.md`.
 - Android التشغيلي checkpoint:15unit،7ARM64component،6TMA2WASM↔Rust/JNIpairs وتجديدexpiredleaf نجحت؛ builddebug/unsignedrelease/lint نجحت. لا liveAPIjourney ولا physicalphoneproof، و25MiB لم تختبر:1MiB فقط وحدJNI4MiB قيدالإصلاح. تحفظالمعاييركتجاربمكونات لا كقبولمنظومة.

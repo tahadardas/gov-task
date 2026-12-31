@@ -1,0 +1,1313 @@
+{
+  "recordedAtUtc": "2026-12-31T14:31:27.571127+00:00",
+  "database": "gov_task_perf_20261231153110_11344",
+  "schemaMode": "schema020",
+  "metadata": {
+    "jit": "on",
+    "roles": [
+      {
+        "role": "test_runtime",
+        "create_db": false,
+        "superuser": false,
+        "bypass_rls": false,
+        "create_role": false,
+        "replication": false,
+        "runtime_member": true,
+        "identity_member": false,
+        "scheduler_member": false
+      },
+      {
+        "role": "test_scheduler",
+        "create_db": false,
+        "superuser": false,
+        "bypass_rls": false,
+        "create_role": false,
+        "replication": false,
+        "runtime_member": false,
+        "identity_member": false,
+        "scheduler_member": true
+      }
+    ],
+    "counts": {
+      "tasks": 10000,
+      "users": 11,
+      "devices": 11,
+      "members": 20000,
+      "packets": 100000,
+      "sessions": 11,
+      "reminders": 60000
+    },
+    "indexes": [
+      "CREATE UNIQUE INDEX attachment_pkey ON core.attachment USING btree (id)",
+      "CREATE UNIQUE INDEX audit_event_pkey ON core.audit_event USING btree (id)",
+      "CREATE UNIQUE INDEX channel_pkey ON core.channel USING btree (task_id, kind)",
+      "CREATE INDEX channel_device_active_idx ON core.channel_device USING btree (device_id, task_id, channel) WHERE (removed_at IS NULL)",
+      "CREATE UNIQUE INDEX channel_device_pkey ON core.channel_device USING btree (task_id, channel, device_id)",
+      "CREATE UNIQUE INDEX expense_pkey ON core.expense USING btree (id)",
+      "CREATE UNIQUE INDEX expense_task_identity ON core.expense USING btree (id, task_id)",
+      "CREATE UNIQUE INDEX expense_event_expense_id_revision_key ON core.expense_event USING btree (expense_id, revision)",
+      "CREATE UNIQUE INDEX expense_event_pkey ON core.expense_event USING btree (id)",
+      "CREATE UNIQUE INDEX idempotency_pkey ON core.idempotency USING btree (actor_id, key)",
+      "CREATE UNIQUE INDEX key_package_fingerprint_key ON core.key_package USING btree (fingerprint)",
+      "CREATE UNIQUE INDEX key_package_pkey ON core.key_package USING btree (id)",
+      "CREATE UNIQUE INDEX key_package_claim_pkey ON core.key_package_claim USING btree (actor_device, ticket)",
+      "CREATE UNIQUE INDEX membership_update_pkey ON core.membership_update USING btree (id)",
+      "CREATE UNIQUE INDEX membership_update_task_id_channel_base_epoch_key ON core.membership_update USING btree (task_id, channel, base_epoch)",
+      "CREATE UNIQUE INDEX obstacle_pkey ON core.obstacle USING btree (id)",
+      "CREATE UNIQUE INDEX obstacle_task_identity ON core.obstacle USING btree (id, task_id)",
+      "CREATE UNIQUE INDEX obstacle_event_obstacle_id_revision_key ON core.obstacle_event USING btree (obstacle_id, revision)",
+      "CREATE UNIQUE INDEX obstacle_event_pkey ON core.obstacle_event USING btree (id)",
+      "CREATE UNIQUE INDEX packet_idempotency_key_key ON core.packet USING btree (idempotency_key)",
+      "CREATE UNIQUE INDEX packet_pkey ON core.packet USING btree (id)",
+      "CREATE UNIQUE INDEX packet_task_id_channel_sequence_no_key ON core.packet USING btree (task_id, channel, sequence_no)",
+      "CREATE INDEX packet_task_idx ON core.packet USING btree (task_id, channel, sequence_no)",
+      "CREATE UNIQUE INDEX schema_version_pkey ON core.schema_version USING btree (version)",
+      "CREATE INDEX task_due_idx ON core.task USING btree (phase, due_at, id)",
+      "CREATE INDEX task_metadata_page_idx ON core.task USING btree (due_at, id)",
+      "CREATE UNIQUE INDEX task_owner_identity ON core.task USING btree (id, owner_id)",
+      "CREATE INDEX task_owner_page_idx ON core.task USING btree (owner_id, due_at, id)",
+      "CREATE UNIQUE INDEX task_pkey ON core.task USING btree (id)",
+      "CREATE UNIQUE INDEX task_public_reference_key ON core.task USING btree (public_reference)",
+      "CREATE INDEX member_person_idx ON core.task_member USING btree (person_id, task_id) WHERE (removed_at IS NULL)",
+      "CREATE UNIQUE INDEX task_member_pkey ON core.task_member USING btree (task_id, person_id)",
+      "CREATE UNIQUE INDEX task_one_lead_idx ON core.task_member USING btree (task_id) WHERE (lead AND (removed_at IS NULL))",
+      "CREATE UNIQUE INDEX task_transition_pkey ON core.task_transition USING btree (id)",
+      "CREATE UNIQUE INDEX task_transition_task_id_revision_key ON core.task_transition USING btree (task_id, revision)",
+      "CREATE UNIQUE INDEX welcome_pkey ON core.welcome USING btree (update_id, device_id)",
+      "CREATE INDEX outbox_cursor_idx ON jobs.outbox USING btree (recipient_id, id)",
+      "CREATE INDEX outbox_delivery_due_idx ON jobs.outbox USING btree (next_attempt, id) WHERE (published_at IS NULL)",
+      "CREATE UNIQUE INDEX outbox_packet_recipient ON jobs.outbox USING btree (packet_id, recipient_id)",
+      "CREATE UNIQUE INDEX outbox_pkey ON jobs.outbox USING btree (id)",
+      "CREATE UNIQUE INDEX outbox_reminder_occurrence ON jobs.outbox USING btree (reminder_id, occurrence)",
+      "CREATE INDEX reminder_due_idx ON jobs.reminder USING btree (run_at, id) WHERE ((completed_at IS NULL) AND (cancelled_at IS NULL))",
+      "CREATE UNIQUE INDEX reminder_pkey ON jobs.reminder USING btree (id)",
+      "CREATE UNIQUE INDEX reminder_occurrence_pkey ON jobs.reminder_occurrence USING btree (reminder_id, occurrence)"
+    ],
+    "version": "PostgreSQL 18.7 (Homebrew) on aarch64-apple-darwin27.3.0, compiled by Apple clang version 21.0.0 (clang-2100.5.3.3), 64-bit",
+    "policies": [
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "app_user",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "app_user",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "device",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "device",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "device_challenge",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "device_challenge",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "mfa_backup_code",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "mfa_backup_code",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "mfa_pending",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "mfa_pending",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "organisation",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "organisation",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "recovery_ticket",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "recovery_ticket",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "refresh_family",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "refresh_family",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "refresh_token",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "refresh_token",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "session",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "session",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "user_permission",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "auth",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "user_permission",
+        "permissive": "PERMISSIVE",
+        "policyname": "identity_service",
+        "schemaname": "auth",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "attachment",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = attachment.task_id) AND (c.kind = attachment.channel))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "attachment",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_scope",
+        "schemaname": "core",
+        "with_check": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = attachment.task_id) AND (c.kind = attachment.channel))))"
+      },
+      {
+        "cmd": "INSERT",
+        "qual": null,
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "audit_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "audit_insert",
+        "schemaname": "core",
+        "with_check": "(actor_device = auth.device_id())"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_audit"
+        ],
+        "tablename": "audit_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "audit_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "audit_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "channel",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "channel",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_freeze_identity",
+        "schemaname": "core",
+        "with_check": "true"
+      },
+      {
+        "cmd": "INSERT",
+        "qual": null,
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "channel",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_insert",
+        "schemaname": "core",
+        "with_check": "(EXISTS ( SELECT 1\n   FROM core.task t\n  WHERE ((t.id = channel.task_id) AND (t.owner_id = auth.user_id()))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "(( SELECT auth.crypto_device_valid() AS crypto_device_valid) AND (EXISTS ( SELECT 1\n   FROM core.channel_device d\n  WHERE ((d.task_id = channel.task_id) AND (d.channel = channel.kind) AND (d.device_id = ( SELECT auth.device_id() AS device_id)) AND (d.removed_at IS NULL)))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "channel",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "UPDATE",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel_device d\n  WHERE ((d.task_id = channel.task_id) AND (d.channel = channel.kind) AND (d.device_id = auth.device_id()) AND d.can_write AND (d.removed_at IS NULL))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "channel",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_update",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "channel_device",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "((device_id = ( SELECT auth.device_id() AS device_id)) AND (removed_at IS NULL))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "channel_device",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_device_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_identity"
+        ],
+        "tablename": "channel_device",
+        "permissive": "PERMISSIVE",
+        "policyname": "device_revoke_identity",
+        "schemaname": "core",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "expense",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = expense.task_id) AND (c.kind = \u0027FINANCE\u0027::text))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "expense",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_scope",
+        "schemaname": "core",
+        "with_check": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = expense.task_id) AND (c.kind = \u0027FINANCE\u0027::text))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "expense_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.expense e\n  WHERE (e.id = expense_event.expense_id)))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "expense_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "expense_event_scope",
+        "schemaname": "core",
+        "with_check": "(EXISTS ( SELECT 1\n   FROM core.expense e\n  WHERE (e.id = expense_event.expense_id)))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "idempotency",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "(actor_id = auth.user_id())",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "idempotency",
+        "permissive": "PERMISSIVE",
+        "policyname": "idempotency_self",
+        "schemaname": "core",
+        "with_check": "(actor_id = auth.user_id())"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "key_package",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "(device_id = auth.device_id())",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "key_package",
+        "permissive": "PERMISSIVE",
+        "policyname": "key_package_self",
+        "schemaname": "core",
+        "with_check": "((device_id = auth.device_id()) AND auth.crypto_device_valid())"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "key_package_claim",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "membership_update",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = membership_update.task_id) AND (c.kind = membership_update.channel))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "membership_update",
+        "permissive": "PERMISSIVE",
+        "policyname": "channel_scope",
+        "schemaname": "core",
+        "with_check": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = membership_update.task_id) AND (c.kind = membership_update.channel))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "obstacle",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "qual": null,
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "obstacle",
+        "permissive": "PERMISSIVE",
+        "policyname": "obstacle_insert",
+        "schemaname": "core",
+        "with_check": "((created_by = auth.user_id()) AND (EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = obstacle.task_id) AND (c.kind = \u0027WORK\u0027::text)))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = obstacle.task_id) AND (c.kind = \u0027WORK\u0027::text))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "obstacle",
+        "permissive": "PERMISSIVE",
+        "policyname": "obstacle_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "UPDATE",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = obstacle.task_id) AND (c.kind = \u0027WORK\u0027::text))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "obstacle",
+        "permissive": "PERMISSIVE",
+        "policyname": "obstacle_update",
+        "schemaname": "core",
+        "with_check": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = obstacle.task_id) AND (c.kind = \u0027WORK\u0027::text))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "obstacle_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "qual": null,
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "obstacle_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "obstacle_event_insert",
+        "schemaname": "core",
+        "with_check": "((actor_id = ( SELECT auth.user_id() AS user_id)) AND (EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = obstacle_event.task_id) AND (c.kind = \u0027WORK\u0027::text)))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = obstacle_event.task_id) AND (c.kind = \u0027WORK\u0027::text))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "obstacle_event",
+        "permissive": "PERMISSIVE",
+        "policyname": "obstacle_event_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "packet",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "qual": null,
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "packet",
+        "permissive": "PERMISSIVE",
+        "policyname": "packet_insert",
+        "schemaname": "core",
+        "with_check": "((sender_device = auth.device_id()) AND (EXISTS ( SELECT 1\n   FROM core.channel_device d\n  WHERE ((d.task_id = packet.task_id) AND (d.channel = packet.channel) AND (d.device_id = auth.device_id()) AND d.can_write AND (d.removed_at IS NULL)))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.channel c\n  WHERE ((c.task_id = packet.task_id) AND (c.kind = packet.channel))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "packet",
+        "permissive": "PERMISSIVE",
+        "policyname": "packet_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "task",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "qual": null,
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "task",
+        "permissive": "PERMISSIVE",
+        "policyname": "task_insert",
+        "schemaname": "core",
+        "with_check": "((owner_id = ( SELECT auth.user_id() AS user_id)) AND ( SELECT auth.has_permission(\u0027task.create\u0027::text) AS has_permission))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "(( SELECT auth.has_permission(\u0027task.metadata.all\u0027::text) AS has_permission) OR (owner_id = ( SELECT auth.user_id() AS user_id)) OR (EXISTS ( SELECT 1\n   FROM core.task_member m\n  WHERE ((m.task_id = task.id) AND (m.person_id = ( SELECT auth.user_id() AS user_id)) AND (m.removed_at IS NULL)))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "task",
+        "permissive": "PERMISSIVE",
+        "policyname": "task_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "UPDATE",
+        "qual": "((owner_id = auth.user_id()) OR (EXISTS ( SELECT 1\n   FROM core.task_member m\n  WHERE ((m.task_id = task.id) AND (m.person_id = auth.user_id()) AND (m.removed_at IS NULL)))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "task",
+        "permissive": "PERMISSIVE",
+        "policyname": "task_update",
+        "schemaname": "core",
+        "with_check": "((owner_id = auth.user_id()) OR (EXISTS ( SELECT 1\n   FROM core.task_member m\n  WHERE ((m.task_id = task.id) AND (m.person_id = auth.user_id()) AND (m.removed_at IS NULL)))))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "task_member",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "qual": null,
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "task_member",
+        "permissive": "PERMISSIVE",
+        "policyname": "member_insert",
+        "schemaname": "core",
+        "with_check": "((owner_id = ( SELECT auth.user_id() AS user_id)) AND ( SELECT auth.has_permission(\u0027task.assign\u0027::text) AS has_permission))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "((person_id = ( SELECT auth.user_id() AS user_id)) OR (owner_id = ( SELECT auth.user_id() AS user_id)) OR ( SELECT auth.has_permission(\u0027task.metadata.all\u0027::text) AS has_permission))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "task_member",
+        "permissive": "PERMISSIVE",
+        "policyname": "member_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "UPDATE",
+        "qual": "(person_id = auth.user_id())",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "task_member",
+        "permissive": "PERMISSIVE",
+        "policyname": "member_update",
+        "schemaname": "core",
+        "with_check": "(person_id = auth.user_id())"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "task_transition",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "(EXISTS ( SELECT 1\n   FROM core.task t\n  WHERE (t.id = task_transition.task_id)))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "task_transition",
+        "permissive": "PERMISSIVE",
+        "policyname": "task_scope",
+        "schemaname": "core",
+        "with_check": "(EXISTS ( SELECT 1\n   FROM core.task t\n  WHERE (t.id = task_transition.task_id)))"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "welcome",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "(device_id = auth.device_id())",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "welcome",
+        "permissive": "PERMISSIVE",
+        "policyname": "welcome_self",
+        "schemaname": "core",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "outbox",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "jobs",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "(recipient_id = auth.user_id())",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "outbox",
+        "permissive": "PERMISSIVE",
+        "policyname": "outbox_api",
+        "schemaname": "jobs",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_scheduler"
+        ],
+        "tablename": "outbox",
+        "permissive": "PERMISSIVE",
+        "policyname": "outbox_worker",
+        "schemaname": "jobs",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "reminder",
+        "permissive": "PERMISSIVE",
+        "policyname": "backup_read",
+        "schemaname": "jobs",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "((recipient_id = auth.user_id()) OR (EXISTS ( SELECT 1\n   FROM core.task t\n  WHERE ((t.id = reminder.task_id) AND (t.owner_id = auth.user_id()) AND (current_setting(\u0027gov.role\u0027::text, true) = ANY (ARRAY[\u0027principal\u0027::text, \u0027manager\u0027::text]))))))",
+        "roles": [
+          "rt_api"
+        ],
+        "tablename": "reminder",
+        "permissive": "PERMISSIVE",
+        "policyname": "reminder_read",
+        "schemaname": "jobs",
+        "with_check": null
+      },
+      {
+        "cmd": "ALL",
+        "qual": "true",
+        "roles": [
+          "rt_scheduler"
+        ],
+        "tablename": "reminder",
+        "permissive": "PERMISSIVE",
+        "policyname": "reminder_worker",
+        "schemaname": "jobs",
+        "with_check": "true"
+      },
+      {
+        "cmd": "SELECT",
+        "qual": "true",
+        "roles": [
+          "rt_backup"
+        ],
+        "tablename": "reminder_occurrence",
+        "permissive": "PERMISSIVE",
+        "policyname": "occurrence_backup",
+        "schemaname": "jobs",
+        "with_check": null
+      }
+    ],
+    "work_mem": "4MB",
+    "migrations": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "rls_tables": [
+      {
+        "table": "app_user",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "device",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "device_challenge",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "mfa_backup_code",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "mfa_pending",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "organisation",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "recovery_ticket",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "refresh_family",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "refresh_token",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "session",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "user_permission",
+        "forced": true,
+        "schema": "auth",
+        "enabled": true
+      },
+      {
+        "table": "attachment",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "audit_event",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "channel",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "channel_device",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "expense",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "expense_event",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "idempotency",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "key_package",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "key_package_claim",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "membership_update",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "obstacle",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "obstacle_event",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "packet",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "schema_version",
+        "forced": false,
+        "schema": "core",
+        "enabled": false
+      },
+      {
+        "table": "task",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "task_member",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "task_transition",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "welcome",
+        "forced": true,
+        "schema": "core",
+        "enabled": true
+      },
+      {
+        "table": "outbox",
+        "forced": true,
+        "schema": "jobs",
+        "enabled": true
+      },
+      {
+        "table": "reminder",
+        "forced": true,
+        "schema": "jobs",
+        "enabled": true
+      },
+      {
+        "table": "reminder_occurrence",
+        "forced": true,
+        "schema": "jobs",
+        "enabled": true
+      }
+    ],
+    "shared_buffers": "128MB",
+    "max_connections": "100",
+    "context_functions": [
+      "CREATE OR REPLACE FUNCTION auth.bind_session(u uuid, d uuid, s uuid)\n RETURNS text\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO \u0027pg_catalog\u0027, \u0027auth\u0027\nAS $function$\nDECLARE r text;\nBEGIN\n SELECT a.role INTO r FROM auth.app_user a JOIN auth.device dv ON dv.user_id=a.id\n JOIN auth.session ss ON ss.device_id=dv.id AND ss.user_id=a.id\n WHERE a.id=u AND dv.id=d AND ss.id=s AND a.enabled AND dv.approved_at IS NOT NULL\n AND dv.revoked_at IS NULL AND ss.revoked_at IS NULL AND ss.expires_at\u003Enow();\n IF r IS NULL THEN RAISE EXCEPTION \u0027invalid session\u0027 USING ERRCODE=\u002728000\u0027; END IF;\n PERFORM set_config(\u0027gov.user_id\u0027,u::text,true);\n PERFORM set_config(\u0027gov.device_id\u0027,d::text,true);\n PERFORM set_config(\u0027gov.session_id\u0027,s::text,true);\n PERFORM set_config(\u0027gov.role\u0027,r,true);\n RETURN r;\nEND $function$\n",
+      "CREATE OR REPLACE FUNCTION auth.device_id()\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO \u0027pg_catalog\u0027, \u0027auth\u0027\nAS $function$\n SELECT s.device_id FROM auth.session s JOIN auth.app_user u ON u.id=s.user_id\n JOIN auth.device d ON d.id=s.device_id AND d.user_id=s.user_id\n WHERE s.id=nullif(current_setting(\u0027gov.session_id\u0027,true),\u0027\u0027)::uuid\n AND s.user_id=nullif(current_setting(\u0027gov.user_id\u0027,true),\u0027\u0027)::uuid\n AND s.device_id=nullif(current_setting(\u0027gov.device_id\u0027,true),\u0027\u0027)::uuid\n AND s.revoked_at IS NULL AND s.expires_at\u003Enow() AND u.enabled AND d.approved_at IS NOT NULL AND d.revoked_at IS NULL\n$function$\n",
+      "CREATE OR REPLACE FUNCTION auth.user_id()\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO \u0027pg_catalog\u0027, \u0027auth\u0027\nAS $function$\n SELECT s.user_id FROM auth.session s JOIN auth.app_user u ON u.id=s.user_id\n JOIN auth.device d ON d.id=s.device_id AND d.user_id=s.user_id\n WHERE s.id=nullif(current_setting(\u0027gov.session_id\u0027,true),\u0027\u0027)::uuid\n AND s.user_id=nullif(current_setting(\u0027gov.user_id\u0027,true),\u0027\u0027)::uuid\n AND s.device_id=nullif(current_setting(\u0027gov.device_id\u0027,true),\u0027\u0027)::uuid\n AND s.revoked_at IS NULL AND s.expires_at\u003Enow() AND u.enabled AND d.approved_at IS NOT NULL AND d.revoked_at IS NULL\n$function$\n"
+    ],
+    "dispatch_function": "CREATE OR REPLACE FUNCTION jobs.dispatch_due(batch_size integer)\n RETURNS integer\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO \u0027pg_catalog\u0027, \u0027jobs\u0027, \u0027core\u0027, \u0027auth\u0027\nAS $function$\nDECLARE r record; t core.task%ROWTYPE; eligible boolean; consumed integer; occurrence_no integer; affected integer:=0;\nBEGIN\n IF batch_size NOT BETWEEN 1 AND 100 OR batch_size IS NULL THEN RAISE EXCEPTION \u0027invalid batch\u0027 USING ERRCODE=\u002722023\u0027; END IF;\n FOR r IN SELECT * FROM jobs.reminder WHERE run_at\u003C=now() AND completed_at IS NULL AND cancelled_at IS NULL\n AND (lease_until IS NULL OR lease_until\u003C=now()) ORDER BY run_at,id LIMIT batch_size FOR UPDATE SKIP LOCKED LOOP\n  SELECT * INTO t FROM core.task WHERE id=r.task_id;\n  eligible:=EXISTS(SELECT 1 FROM auth.app_user WHERE id=r.recipient_id AND enabled) AND\n   (t.owner_id=r.recipient_id OR EXISTS(SELECT 1 FROM core.task_member WHERE task_id=r.task_id AND person_id=r.recipient_id AND removed_at IS NULL));\n  IF r.kind=\u0027expense\u0027 THEN\n   eligible:=eligible AND EXISTS(SELECT 1 FROM core.expense WHERE task_id=r.task_id AND state IN (\u0027submitted\u0027,\u0027approved\u0027)) AND\n    (t.owner_id=r.recipient_id OR EXISTS(SELECT 1 FROM core.task_member WHERE task_id=r.task_id AND person_id=r.recipient_id AND removed_at IS NULL AND money_access\u003C\u003E\u0027none\u0027));\n  ELSE\n   eligible:=eligible AND t.phase NOT IN (\u0027closed\u0027,\u0027cancelled\u0027) AND CASE r.kind\n    WHEN \u0027scheduled\u0027 THEN true\n    WHEN \u0027due\u0027 THEN t.due_at\u003C=now()\n    WHEN \u0027unacknowledged\u0027 THEN EXISTS(SELECT 1 FROM core.task_member WHERE task_id=r.task_id AND person_id=r.recipient_id AND removed_at IS NULL AND acknowledged_at IS NULL)\n    WHEN \u0027obstacle\u0027 THEN EXISTS(SELECT 1 FROM core.obstacle WHERE task_id=r.task_id AND resolved_at IS NULL)\n    WHEN \u0027review\u0027 THEN t.phase=\u0027review\u0027\n    WHEN \u0027escalation\u0027 THEN t.owner_id=r.recipient_id AND (t.due_at\u003C=now() OR EXISTS(SELECT 1 FROM core.task_member WHERE task_id=r.task_id AND removed_at IS NULL AND acknowledged_at IS NULL) OR EXISTS(SELECT 1 FROM core.obstacle WHERE task_id=r.task_id AND resolved_at IS NULL))\n    ELSE false END;\n  END IF;\n  consumed:=least(r.repeat_count-r.occurrences_processed,CASE WHEN r.repeat_every_seconds IS NULL THEN 1 ELSE\n   least(1000,floor(extract(epoch FROM (now()-r.run_at))/r.repeat_every_seconds)\u002B1)::integer END);\n  occurrence_no:=r.occurrences_processed\u002Bconsumed-1;\n  IF eligible THEN\n   INSERT INTO jobs.outbox(recipient_id,task_id,reminder_id,occurrence) VALUES(r.recipient_id,r.task_id,r.id,occurrence_no)\n   ON CONFLICT(reminder_id,occurrence) DO NOTHING;\n  END IF;\n  INSERT INTO jobs.reminder_occurrence(reminder_id,occurrence,consumed_count,outcome)\n  VALUES(r.id,occurrence_no,consumed,CASE WHEN eligible THEN \u0027emitted\u0027 ELSE \u0027skipped\u0027 END);\n  UPDATE jobs.reminder SET occurrences_processed=r.occurrences_processed\u002Bconsumed,\n   completed_at=CASE WHEN NOT eligible OR r.occurrences_processed\u002Bconsumed\u003E=r.repeat_count THEN now() ELSE NULL END,\n   run_at=CASE WHEN r.repeat_every_seconds IS NULL THEN r.run_at ELSE r.run_at\u002Bmake_interval(secs=\u003Econsumed*r.repeat_every_seconds) END,\n   lease_until=NULL,attempts=attempts\u002B1,last_outcome=CASE WHEN eligible THEN \u0027emitted\u0027 ELSE \u0027skipped\u0027 END WHERE id=r.id;\n  affected:=affected\u002B1;\n END LOOP;\n RETURN affected;\nEND $function$\n",
+    "runtime_owns_tables": false,
+    "effective_cache_size": "4GB",
+    "scheduler_owns_tables": false
+  },
+  "hardware": {
+    "uname": "Darwin F9F97L50DX 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:58:31 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6041 arm64",
+    "sysctl": "hw.memsize: 51539607552\nhw.ncpu: 12\nhw.model: Mac16,8"
+  },
+  "controls": [
+    {
+      "name": "principal_global_metadata",
+      "visibleTasks": 10000,
+      "metadataAll": true,
+      "cryptoDeviceValid": true
+    },
+    {
+      "name": "employee_member_metadata",
+      "visibleTasks": 2000,
+      "metadataAll": false,
+      "cryptoDeviceValid": true
+    },
+    {
+      "name": "bad_user_tuple",
+      "result": {
+        "userNull": true,
+        "deviceNull": true,
+        "metadataAll": false,
+        "tasks": 0,
+        "packets": 0
+      }
+    },
+    {
+      "name": "bad_device_tuple",
+      "result": {
+        "userNull": true,
+        "deviceNull": true,
+        "metadataAll": false,
+        "tasks": 0,
+        "packets": 0
+      }
+    },
+    {
+      "name": "bad_session_tuple",
+      "result": {
+        "userNull": true,
+        "deviceNull": true,
+        "metadataAll": false,
+        "tasks": 0,
+        "packets": 0
+      }
+    },
+    {
+      "name": "outsider_packet",
+      "visiblePackets": 0
+    }
+  ],
+  "workerEvidence": "Actual latest dispatch_due(100), 100 processed / 60 emitted / 40 skipped. Function EXPLAIN does not expose PL/pgSQL inner plans. Additional due-selection EXPLAIN under scheduler role precedes function and warms/locks that selection; it is not the nested function plan. Both transactions roll back.",
+  "summaries": [
+    {
+      "name": "metadata_principal_page100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 0.096,
+      "firstClientTransactionMs": 2.7955,
+      "databaseMedianMs": 0.043,
+      "databaseP95Ms": 0.057,
+      "clientMedianMs": 0.3497,
+      "clientP95Ms": 0.4296
+    },
+    {
+      "name": "metadata_employee_page100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 0.676,
+      "firstClientTransactionMs": 0.7283,
+      "databaseMedianMs": 0.405,
+      "databaseP95Ms": 0.472,
+      "clientMedianMs": 0.6537,
+      "clientP95Ms": 0.7491
+    },
+    {
+      "name": "packet_employee_page100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 0.237,
+      "firstClientTransactionMs": 1.2343,
+      "databaseMedianMs": 0.184,
+      "databaseP95Ms": 0.194,
+      "clientMedianMs": 0.5195,
+      "clientP95Ms": 0.7295
+    },
+    {
+      "name": "reminder_worker_batch100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 24.27,
+      "firstClientTransactionMs": 10.5462,
+      "databaseMedianMs": 5.178,
+      "databaseP95Ms": 5.963,
+      "clientMedianMs": 5.538,
+      "clientP95Ms": 5.8707
+    }
+  ]
+}

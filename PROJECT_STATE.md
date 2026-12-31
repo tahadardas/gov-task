@@ -14,6 +14,10 @@ Web checkpoint:95tests/build/npm-audit نجحت، وChromeHTTPS/TrustedTypes/aut
 
 020 الآن مكتملة ومثبتة:119 اختباراتTLS/PostgreSQL/MLS و89compatibility نجحت. تعيينأدوارالموظفين بضبطMFA/P256/revision والإبطالالموقععندالتخفيض، ونقلملكيةالمهمة ذرياً يتطلبعضويةAdminCrypto قائمة فيكلقناةمهيأة؛ لا يمنح keys أوmembership ضمنياً. إجراءاتprincipal/custody غيرالمعتمدة failclosed. أُبلغWeb/Android بتطبيق020 علىfixturesهما ثم استئنافالرحلةالحية؛ عائقالمخطط السابق لم يَعد مانعاً. الخادم/Scheduling صالحانلـcommitللوحدةالمختبرة؛ الواجهات تبقىقيدالعمل.
 
+آخرWebcheckpoint100tests/build/audit نجحت. APIfixture020أصبحreadyعبرTLS، لكنمفاتيحملفالمتصفحالسابقفُقدت، وليسالخادرمخزنها. أُجيز إنشاءDBاختباراصطناعيةوملفمتصفحpersistentجديدين معالحفاظالتامعلىالنسخةالقديمة؛ هذا لا يثبتاستردادمحتواها. يجباختبارالرحلةالجديدةفعلياً وتوثيقحدفقدالمفاتيح، لا نسخserverkeysأوإضعافguard. وحدةالخادم/Scheduling013–020حُفظتlocalcommit `10168d5` دونpush.
+
+Performance020 أعيدقياسهافعلياً دونمساسبالfixturesالحية:144plans+36worker-selectionplans، exact10k/20k/60k/100k و11شهادةWASMحقيقية. principalmedian/P950.043/0.057ms،employee0.405/0.472،packets0.184/0.194،dispatch5.178/5.963.لافهارسإضافيةمبررة ولاUI/HTTPclaim؛ baseline007/candidate القديمان محفوظان. WebUI الأساسيالحقيقي نجح، والماليةوAndroidlive/25MiB/recovery مازالتقيدالعمل.
+
 هذه الفقرة تتقدم على جميع checkpoints والسجل التاريخي أدناه. لم يطلب المستخدم إيقاف المهمة؛ أكد الاستمرار، وأسئلته عن الوقت كانت لطلب تحديث فقط.
 
 - الخادم: الهجرات013–015 وتنفيذ اعتماد MLS ومفتاح السلطة العام والإبطال الموقع وrefresh rotation وRBAC والتدقيق والتصدير أضيفت. **195 assertions** على TLS/PostgreSQL/WASM حقيقي و**89 assertions** بمدخلات معززة لاعتماد الأجهزة نجحت. تطوير MFA/استرداد الحساب وتقوية سياق RLS مستمر في هجرات جديدة، لا تعديل للهجرات المطبقة.

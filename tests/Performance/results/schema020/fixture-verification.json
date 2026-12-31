@@ -1,0 +1,51 @@
+{
+  "recordedAtUtc": "2026-12-31T14:32:19.873Z",
+  "database": "gov_task_perf_20261231153110_11344",
+  "verifiedStoredCertificates": 11,
+  "liveSessions": 11,
+  "authorityPublicSha256": "bad72898607a8bda405dbd35ebdcc297c2af0d90c9174b8204a50d2a0519ca36",
+  "exactStoredCertificateFieldsMatch": true,
+  "adminRoleMatch": true,
+  "countsAfterRollback": {
+    "tasks": 10000,
+    "members": 20000,
+    "reminders": 60000,
+    "packets": 100000,
+    "outbox": 0,
+    "occurrences": 0,
+    "completed_reminders": 0
+  },
+  "permissionAndCryptoFunctions": {
+    "has_permission": "CREATE OR REPLACE FUNCTION auth.has_permission(code_in text)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'auth'\nAS $function$\n SELECT EXISTS(SELECT 1 FROM auth.app_user u WHERE u.id=(SELECT auth.user_id()) AND\n (u.role='principal' AND code_in IN('task.metadata.all','users.manage','devices.manage','reports.read','reports.export','audit.read','task.create','task.edit','task.assign','task.transition','finance.manage','crypto.manage')\n OR (u.role='manager' OR u.role='technical' AND code_in='audit.read') AND EXISTS(SELECT 1 FROM auth.user_permission p WHERE p.user_id=u.id AND p.code=code_in)))\n$function$\n",
+    "crypto_device_valid": "CREATE OR REPLACE FUNCTION auth.crypto_device_valid()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'auth'\nAS $function$ SELECT EXISTS(SELECT 1 FROM auth.device WHERE id=auth.device_id() AND revoked_at IS NULL AND mls_credential IS NOT NULL AND mls_expires_at>now()) $function$\n"
+  },
+  "currentApiProjectionsMatch": true,
+  "sourceSha256": {
+    "tests/Performance/Program.cs": "185a2d1ebb1f057fe07433618ed52ba48a49fdd2eaab32108dec0c0101cdf71f",
+    "tests/Performance/seed-020.mjs": "9fd70f4e6a22f39bc9c52fa5272f55fe2b343c6fe3fcb38c9c0b886d9deb181e",
+    "tests/Performance/seed-020.sql": "e3745301ca209c43bd38d611315122786a008bab998fbe2c34168e6a6d85d3ab",
+    "src/Server/TaskManagement.Api/Features/Tasks/TaskRepository.cs": "a1843a0afa6159b3dc82dacd8e216fe91c68f6e1ba437295c452832d6072a5fc",
+    "src/Server/TaskManagement.Api/TaskManagement.Api.csproj": "ab7b9a7598380b7206066110b3bd03490da7536d1fcc4d02ff13871d23996225",
+    "src/Server/TaskManagement.Api/Database/Migrations/001_initial.sql": "821ca9498083128be1b37c7a4d71c30f689a21bfe2b6cfc25cfa3ebb3f8c4d72",
+    "src/Server/TaskManagement.Api/Database/Migrations/002_security.sql": "8d1fac823d19fd3e8fe3905bd50c838cdd6d874f0fb52c38dbfcd497a33d886c",
+    "src/Server/TaskManagement.Api/Database/Migrations/003_runtime_services.sql": "3fda69564a71824292d61efd98d41b4a53c4df11489fe0159a65eb6f31e67240",
+    "src/Server/TaskManagement.Api/Database/Migrations/004_channel_permissions.sql": "2030672d812030ff1114afa699457249305e5d1ac6deb0b61508b889cd5d1e15",
+    "src/Server/TaskManagement.Api/Database/Migrations/005_integrity_audit.sql": "9d061d481677c7e30e973d8d1bfa148def993baecacc56e2109f03f9f2c58083",
+    "src/Server/TaskManagement.Api/Database/Migrations/006_membership_transport.sql": "0e922737c7da6b248c8a8e085b38e3c7f1f3ad0fd472ade6a4dda9538749da50",
+    "src/Server/TaskManagement.Api/Database/Migrations/007_service_fixes.sql": "1312dda762d1d74ba4a57ae28e464166337cba338e3b19877e71db26c8c9d19c",
+    "src/Server/TaskManagement.Api/Database/Migrations/008_metadata_page_index.sql": "4b87fdf963ba9cc71aadb7f7ad81c075cb605e1fee45a5eb2d1b4bc769ebc75e",
+    "src/Server/TaskManagement.Api/Database/Migrations/009_packet_outbox.sql": "b236223a71d5d75fd5b04718f4df6b5f8b2be1b482f8e562fb211c1af83ed9f1",
+    "src/Server/TaskManagement.Api/Database/Migrations/010_backup_rls.sql": "78b2e7cc26dfc684537b20d76b221cd528300394a748c076938c2c4a6a92027d",
+    "src/Server/TaskManagement.Api/Database/Migrations/011_financial_permissions.sql": "e973104baf44f6b75eaf3fc0941ef8070953da7ee0719553e59e227724ecf4a0",
+    "src/Server/TaskManagement.Api/Database/Migrations/012_identity_audit.sql": "9a38a35d865231e279429c4131a02c32db3990dc4d253822c0a16a3661d4e756",
+    "src/Server/TaskManagement.Api/Database/Migrations/013_crypto_enrollment.sql": "6cf639f17c2284a11297b7369cf0c947c7659f92bcc4a462fa4954cca27a1f5e",
+    "src/Server/TaskManagement.Api/Database/Migrations/014_encrypted_workflows.sql": "431b9cf0beedf38aec5e341ba98ca8bff92c556df7cd9266ef5c416a730a49b9",
+    "src/Server/TaskManagement.Api/Database/Migrations/015_permissions_sessions.sql": "a9fff230e4101cf869fbd27ab78acb246af4c5a928d47c9e4cf31e4714966412",
+    "src/Server/TaskManagement.Api/Database/Migrations/016_persistent_delivery.sql": "ba9dd59ae1a5f32ca26ff4a78fc3c967150723a5e9727817f15a67edb3122c9c",
+    "src/Server/TaskManagement.Api/Database/Migrations/017_identity_recovery.sql": "82ea2f7f8891ba7f1c5aa13fe197e3a238156a9c01cd0bb9ee458ada4c4d0deb",
+    "src/Server/TaskManagement.Api/Database/Migrations/018_crypto_scope_guard.sql": "fec0cc3219ce76a23196503a0803358350712d64021b4afec23e2e1dd9df7421",
+    "src/Server/TaskManagement.Api/Database/Migrations/019_work_actions.sql": "53c92e77b76771aa4364a73fd61e3fa8483cb4f52e0bd00a8007a92400a5dc92",
+    "src/Server/TaskManagement.Api/Database/Migrations/020_identity_roles.sql": "8d649684d04493464da9201cd920f180bc335f41b5ee8a49a09699c51eadfbd4"
+  },
+  "limitations": "Read-only audit after measured run. SQL admin fixtures are not API login/enrollment proof. No private keys accessed or persisted."
+}
