@@ -36,5 +36,6 @@ macOS ARM64؛ Node 22.22؛ .NET SDK 10.0.405؛ PostgreSQL 18.7؛ Rust 1.101.
 - المهاجرة011 وفحص Production المركّز نجحا: تفويض write لا يمنح delegated manager اعتماد المصروف، وتفويض approve الصريح ينجح، وDB trigger يرفض تحويل عضو read-only إلى FINANCE writer.
 - Web النهائي:73 اختبارات وبناء production، خط Noto Sans Arabic محلي مع OFL، six dashboard metrics وdark mode؛ لقطتا crypto light/dark حقيقيتان وليستا dashboard مصادقاً.
 - Android النهائي: build/lint بخط محلي وOFL نجحا، debug وunsigned release APK موجودان، ولقطتا login/lock فعليتان؛ لا هاتف حقيقي ولا nativeTMA2 محدث.
+-012 واختبار Production المركّز: إنشاء المستخدم والجهاز وlogout يسجلان actor الصحيح في السلسلة دون نسخ صفوف كلمات المرور/MFA، وbind هوية داخل transaction نجح. Android Home صار يستخدم dashboard API الحقيقي،4 contract tests/builds نجحت، ولا fallback لإحصاءات الصفحة.
 
 سيُسجل لكل اختبار الأمر والنتيجة والحدود؛ الاختبار المتعذر ليس ناجحاً.
