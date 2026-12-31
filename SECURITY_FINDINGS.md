@@ -24,3 +24,4 @@
 | S13 | عالية | Replay protection لا تقاوم rollback كامل لحالة العميل | اختبار يثبت الحد؛ يلزم آلية monotonic مستقلة |
 | S14 | متوسطة | assets login حُجبت بسبب fallback authorization | أُصلحت باستثناء ملفات build المحدود؛ اختبار Production فعلي |
 | S15 | عالية | rls backup grants غير كافية |010 تعالج القراءة دون BYPASSRLS؛ اختبار portable read-only جارٍ |
+| S16 | عالية | مدير مشارك بكتابة مالية كان يستطيع الاعتماد دون تفويض approve مستقل | أُصلحت API وDB writer guard في011؛ negative/positive Production tests نجحت |

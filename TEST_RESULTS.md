@@ -33,5 +33,8 @@ macOS ARM64؛ Node 22.22؛ .NET SDK 10.0.405؛ PostgreSQL 18.7؛ Rust 1.101.
 - `tests/Api/static-assets.mjs`: نجح Production schema10 وlogin وملفا JS/CSS وWASM MIME/CSP، مع منع API بلا مصادقة. اكتُشف قبلها أن وضع StaticFiles بعد Authorization يحجب ملفات login؛ نُقلت ملفات build العامة إلى استثناء صريح محدود قبل Authorization، دون استثناء API.
 - `node tools/generate-sbom.mjs`:535 مكوّناً؛ ملف CycloneDX فعلي، رخص/provenance غير المكتملة معلنة.
 - Talisman staged scan: exit1،136low/17high؛ تنبيهات high راجعتها وكانت15 بصمة lockfile واثنين Base32 alphabet. **ليس فحصاً نظيفاً أو مراجعة أمنية مستقلة.**
+- المهاجرة011 وفحص Production المركّز نجحا: تفويض write لا يمنح delegated manager اعتماد المصروف، وتفويض approve الصريح ينجح، وDB trigger يرفض تحويل عضو read-only إلى FINANCE writer.
+- Web النهائي:73 اختبارات وبناء production، خط Noto Sans Arabic محلي مع OFL، six dashboard metrics وdark mode؛ لقطتا crypto light/dark حقيقيتان وليستا dashboard مصادقاً.
+- Android النهائي: build/lint بخط محلي وOFL نجحا، debug وunsigned release APK موجودان، ولقطتا login/lock فعليتان؛ لا هاتف حقيقي ولا nativeTMA2 محدث.
 
 سيُسجل لكل اختبار الأمر والنتيجة والحدود؛ الاختبار المتعذر ليس ناجحاً.

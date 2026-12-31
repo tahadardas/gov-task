@@ -12,6 +12,7 @@ GRANT rt_api TO test_runtime;
 \i src/Server/TaskManagement.Api/Database/Migrations/008_metadata_page_index.sql
 \i src/Server/TaskManagement.Api/Database/Migrations/009_packet_outbox.sql
 \i src/Server/TaskManagement.Api/Database/Migrations/010_backup_rls.sql
+\i src/Server/TaskManagement.Api/Database/Migrations/011_financial_permissions.sql
 CREATE ROLE test_identity LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT rt_identity TO test_identity;
 CREATE ROLE test_scheduler LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
