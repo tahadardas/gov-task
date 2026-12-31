@@ -6,6 +6,14 @@
 
 بعدإعادةالمحاولة نجحاستئنافRustوالخادم؛ لا تُعتبرحالةحدالإنفاقالسابقة مانعاًدائماً. الخادم ينفذworkflowآمناًلتعديلالأدوار/نقلملكيةالمهمات في020 جديدة، والعميلان يختبرانE2EE/TMA2 وتجديدالشهادات. SBOM560 وNuGetauditحديثان؛ CargoAudit أظهرunmaintained proc-macro-error2@2.0.1 بلاfix، موثقلا متجاهل. لا تشغّلBuildLocal فوقمصدرالعميلينالمتغير أو تنسبJNIقبلالتجديدإلىSource35.
 
+حُفظت وحدات مكتملة محلياً: `47a6644` لتجديدMLS/provenance، `2613c33` للـTLS/backup/release/Linux validation، و`d001ffb` لأدلةPerformance. لاpush. ملفاتServer13–20 والواجهات الجديدة مازالت WorkingTree ضمن ملكية الوكلاء؛ لا تُحذف أو تُستبدل عند الاستئناف. آخر خطوة: انتظار نتائجAndroid native/TMA2/Web E2EE و020 ثم اختبارات الأجزاء المتأثرة والتغليف النهائي، وليس تكرار جميع الفحوص من البداية. apksigner اكتُشف فعلياً منSDK وversion0.9 اختُبرت، لكن مفتاحتوقيعالإنتاج لم يُوفّر ولم يُولّد.
+
+Android checkpoint جديد: JNI التجديد أُدخلت بعد التحقق؛15unit و7component ARM64 و6WASM↔JNI/TMA2 pairs وتجديدexpiredleaf نجحت، وAPKdebug/unsignedrelease وlint بُنيت. الدليل `src/Android/OPERATIONAL_CHECKPOINT.md` و`src/Android/artifacts/operational-build.json`. هذا ليس liveAndroidAPI journey أو25MiB proof: اختباراتTMA2 وصلت1MiB والـJNIwrapper حدها4MiB. طلب الاستمرار المحدد: إصلاححدودop-specific لتطبيق25MiB الحقيقي، اختبارالحدعلىالمحاكي، رحلةTLSAPIالحي، deliveryreceipts، MFA/recoveryUI، وتنسيقrenewal الموظف. لا يُعلنقبولA04/A05/A17حتىتثبتالرحلة.
+
+Web checkpoint:95tests/build/npm-audit نجحت، وChromeHTTPS/TrustedTypes/authenticatedWorker smoke نجح. الرحلةالحية تحتاج020الموثقة؛ fixtureالمتأكد019 ولا تُخففstartupguard. راجع `src/Web/IMPLEMENTATION-STATE.md`؛ مفاتيحالمتصفحالمشفرةمحفوظةبملفالاختبارولا تُمسح. الوكيلان مستمران بعدتسليمcheckpoints، والخادم ينجز020لإزالةعائقالمخطط. أُوقفتVMColima الخاصةبالتحقق فقط بعدنجاحLinux؛ لم تُحذفصورأوأدلةأوخدماتالمستخدم، وPostgreSQL الاختباري بقيليستخدمهالوكلاء.
+
+020 الآن مكتملة ومثبتة:119 اختباراتTLS/PostgreSQL/MLS و89compatibility نجحت. تعيينأدوارالموظفين بضبطMFA/P256/revision والإبطالالموقععندالتخفيض، ونقلملكيةالمهمة ذرياً يتطلبعضويةAdminCrypto قائمة فيكلقناةمهيأة؛ لا يمنح keys أوmembership ضمنياً. إجراءاتprincipal/custody غيرالمعتمدة failclosed. أُبلغWeb/Android بتطبيق020 علىfixturesهما ثم استئنافالرحلةالحية؛ عائقالمخطط السابق لم يَعد مانعاً. الخادم/Scheduling صالحانلـcommitللوحدةالمختبرة؛ الواجهات تبقىقيدالعمل.
+
 هذه الفقرة تتقدم على جميع checkpoints والسجل التاريخي أدناه. لم يطلب المستخدم إيقاف المهمة؛ أكد الاستمرار، وأسئلته عن الوقت كانت لطلب تحديث فقط.
 
 - الخادم: الهجرات013–015 وتنفيذ اعتماد MLS ومفتاح السلطة العام والإبطال الموقع وrefresh rotation وRBAC والتدقيق والتصدير أضيفت. **195 assertions** على TLS/PostgreSQL/WASM حقيقي و**89 assertions** بمدخلات معززة لاعتماد الأجهزة نجحت. تطوير MFA/استرداد الحساب وتقوية سياق RLS مستمر في هجرات جديدة، لا تعديل للهجرات المطبقة.

@@ -11,17 +11,19 @@ using TaskManagement.Api.Database;
 using TaskManagement.Api.Features.Tasks;
 
 namespace TaskManagement.Api.Features.Auth;
-public sealed record LoginSession(Guid UserId,Guid DeviceId,Guid SessionId,string Role,DateTimeOffset ExpiresAt);
-public sealed class IdentityService : IDisposable
+public sealed record LoginSession(Guid UserId,Guid DeviceId,Guid SessionId,string Role,DateTimeOffset ExpiresAt,string? RefreshToken = null,DateTimeOffset? RefreshExpiresAt = null);
+public sealed partial class IdentityService : IDisposable
 {
     private readonly NpgsqlDataSource source;
     private readonly IDataProtector protector;
     private readonly PasswordHasher<string> hasher=new(Microsoft.Extensions.Options.Options.Create(new PasswordHasherOptions{IterationCount=600_000}));
     private readonly byte[] key;
     private readonly string dummyHash;
+    private readonly int refreshHours;
     public IdentityService(IConfiguration config,IDataProtectionProvider dp)
     {
         source=NpgsqlDataSource.Create(config.GetConnectionString("IdentityDb")??throw new InvalidOperationException("IdentityDb is required."));
+        refreshHours=config.GetValue<int?>("Security:RefreshHours")??8;if(refreshHours is <1 or >24)throw new InvalidOperationException("Security:RefreshHours must be 1..24.");
         protector=dp.CreateProtector("GovTask.Identity.Totp.v1");
         key=Convert.FromBase64String(config["Jwt:Key"]??throw new InvalidOperationException("Jwt:Key required."));
         dummyHash=hasher.HashPassword("dummy",Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
@@ -36,7 +38,7 @@ public sealed class IdentityService : IDisposable
     }
     public async Task<LoginSession> Login(LoginRequest q,CancellationToken ct)
     {
-        if(q.UserName.Length is <3 or >100||q.Password.Length is <1 or >256||q.Totp.Length!=6||q.DeviceSignature.Length>256)throw new ApiFailure(401,"invalid_credentials");
+        if(q.UserName.Length is <3 or >100||q.Password.Length is <1 or >256||(q.BackupCode is null?q.Totp.Length!=6:q.Totp.Length!=0)||q.DeviceSignature.Length>256)throw new ApiFailure(401,"invalid_credentials");
         await using var c=await source.OpenConnectionAsync(ct);await using var tx=await c.BeginTransactionAsync(ct);
         await using var cmd=new NpgsqlCommand("SELECT id,password_hash,totp_protected,role,enabled,failed_logins,locked_until,last_totp_step FROM auth.app_user WHERE user_name=@name FOR UPDATE",c,tx);cmd.Parameters.AddWithValue("name",q.UserName.Trim().ToLowerInvariant());
         await using var rd=await cmd.ExecuteReaderAsync(ct);
@@ -47,12 +49,14 @@ public sealed class IdentityService : IDisposable
         var step=Totp.Match(protector.Unprotect(seed),q.Totp,DateTimeOffset.UtcNow);
         await using var device=new NpgsqlCommand("SELECT credential FROM auth.device WHERE id=@d AND user_id=@u AND approved_at IS NOT NULL AND revoked_at IS NULL",c,tx);device.Parameters.AddWithValue("d",q.DeviceId);device.Parameters.AddWithValue("u",u);var publicKey=await device.ExecuteScalarAsync(ct) as byte[];
         await using var challenge=new NpgsqlCommand("UPDATE auth.device_challenge SET consumed_at=now() WHERE id=@id AND device_id=@d AND expires_at>now() AND consumed_at IS NULL RETURNING challenge",c,tx);challenge.Parameters.AddWithValue("id",q.ChallengeId);challenge.Parameters.AddWithValue("d",q.DeviceId);var nonce=await challenge.ExecuteScalarAsync(ct) as byte[];
-        if(!ok||!enabled||locked||step<=lastStep||publicKey is null||nonce is null||!VerifyDevice(publicKey,nonce,q.DeviceSignature))
+        var deviceOk=publicKey is not null&&nonce is not null&&VerifyDevice(publicKey,nonce,q.DeviceSignature);
+        var mfaOk=q.BackupCode is null?step>lastStep:ok&&enabled&&!locked&&deviceOk&&await ConsumeBackupCode(c,tx,u,q.BackupCode,ct);
+        if(!ok||!enabled||locked||!mfaOk||!deviceOk)
         {
             await using var fail=new NpgsqlCommand("UPDATE auth.app_user SET failed_logins=failed_logins+1,locked_until=CASE WHEN @fails>=4 THEN now()+interval '10 minutes' ELSE locked_until END WHERE id=@u",c,tx);fail.Parameters.AddWithValue("fails",fails);fail.Parameters.AddWithValue("u",u);await fail.ExecuteNonQueryAsync(ct);await tx.CommitAsync(ct);throw new ApiFailure(401,"invalid_credentials");
         }
         var login=new LoginSession(u,q.DeviceId,Guid.CreateVersion7(),role,DateTimeOffset.UtcNow.AddMinutes(15));
-        await using var save=new NpgsqlCommand("UPDATE auth.app_user SET failed_logins=0,locked_until=NULL,last_totp_step=@step WHERE id=@u; INSERT INTO auth.session(id,user_id,device_id,expires_at,client) VALUES(@s,@u,@d,@expires,@client)",c,tx);save.Parameters.AddWithValue("step",step);save.Parameters.AddWithValue("u",u);save.Parameters.AddWithValue("s",login.SessionId);save.Parameters.AddWithValue("d",q.DeviceId);save.Parameters.AddWithValue("expires",login.ExpiresAt.UtcDateTime);save.Parameters.AddWithValue("client",q.Client);await save.ExecuteNonQueryAsync(ct);await tx.CommitAsync(ct);return login;
+        await using var save=new NpgsqlCommand("UPDATE auth.app_user SET failed_logins=0,locked_until=NULL,last_totp_step=@step WHERE id=@u",c,tx);save.Parameters.AddWithValue("step",q.BackupCode is null?step:lastStep);save.Parameters.AddWithValue("u",u);await save.ExecuteNonQueryAsync(ct);login=await StartRefresh(c,tx,login,q.Client,ct);await tx.CommitAsync(ct);return login;
     }
     public ClaimsPrincipal Principal(LoginSession s)=>new(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,s.UserId.ToString()),new Claim("device_id",s.DeviceId.ToString()),new Claim("session_id",s.SessionId.ToString()),new Claim(ClaimTypes.Role,s.Role)},"web"));
     public string Token(LoginSession s)
@@ -84,9 +88,9 @@ public sealed class IdentityService : IDisposable
     {
         if(!a.Manager)throw new ApiFailure(403,"manager_required");await using var cmd=source.CreateCommand("SELECT id,user_name,display_name,role,enabled,revision FROM auth.app_user ORDER BY user_name LIMIT 100");await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct))items.Add(new{id=rd.GetGuid(0),userName=rd.GetString(1),displayName=rd.GetString(2),role=rd.GetString(3),enabled=rd.GetBoolean(4),revision=rd.GetInt64(5)});return new{items};
     }
-    public async Task<object> Devices(Actor a,CancellationToken ct)
+    public async Task<object> Devices(Actor a,CancellationToken ct,bool mayManage = false)
     {
-        await using var cmd=source.CreateCommand("SELECT id,user_id,approved_at,revoked_at,managed FROM auth.device WHERE @manager OR user_id=@u ORDER BY id LIMIT 100");cmd.Parameters.AddWithValue("manager",a.Manager);cmd.Parameters.AddWithValue("u",a.UserId);await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct))items.Add(new{id=rd.GetGuid(0),userId=rd.GetGuid(1),approved=!rd.IsDBNull(2),revoked=!rd.IsDBNull(3),managed=rd.GetBoolean(4)});return new{items};
+        await using var cmd=source.CreateCommand("SELECT id,user_id,approved_at,revoked_at,managed FROM auth.device WHERE @manager OR user_id=@u ORDER BY id LIMIT 100");cmd.Parameters.AddWithValue("manager",a.Manager&&mayManage);cmd.Parameters.AddWithValue("u",a.UserId);await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct))items.Add(new{id=rd.GetGuid(0),userId=rd.GetGuid(1),approved=!rd.IsDBNull(2),revoked=!rd.IsDBNull(3),managed=rd.GetBoolean(4)});return new{items};
     }
     public async Task Approve(Actor a,ApproveDeviceRequest q,CancellationToken ct)
     {
@@ -94,11 +98,15 @@ public sealed class IdentityService : IDisposable
         await using var c=await source.OpenConnectionAsync(ct);await using var tx=await c.BeginTransactionAsync(ct);await Bind(c,tx,a,ct);
         await using var cmd=new NpgsqlCommand("INSERT INTO auth.device(id,user_id,credential,approved_at,approved_by) SELECT @d,id,@key,now(),@a FROM auth.app_user WHERE id=@u AND enabled AND (role NOT IN('principal','manager') OR @principal)",c,tx);cmd.Parameters.AddWithValue("d",q.DeviceId);cmd.Parameters.AddWithValue("u",q.UserId);cmd.Parameters.AddWithValue("key",bytes);cmd.Parameters.AddWithValue("a",a.UserId);cmd.Parameters.AddWithValue("principal",a.Role=="principal");if(await cmd.ExecuteNonQueryAsync(ct)!=1)throw new ApiFailure(403,"principal_approval_required");await tx.CommitAsync(ct);
     }
-    public async Task Revoke(Actor a,Guid device,CancellationToken ct)
+    public async Task Revoke(Actor a,Guid device,CancellationToken ct,bool mayManage = false)
     {
         await using var c=await source.OpenConnectionAsync(ct);await using var tx=await c.BeginTransactionAsync(ct);
         await Bind(c,tx,a,ct);
-        await using var cmd=new NpgsqlCommand("UPDATE auth.device SET revoked_at=now() WHERE id=@d AND (@manager OR user_id=@u) RETURNING id",c,tx);cmd.Parameters.AddWithValue("d",device);cmd.Parameters.AddWithValue("manager",a.Manager);cmd.Parameters.AddWithValue("u",a.UserId);if(await cmd.ExecuteScalarAsync(ct) is null)throw new ApiFailure(404,"device_not_found");
+        await using var certified=new NpgsqlCommand("SELECT d.mls_credential IS NOT NULL FROM auth.device d JOIN auth.app_user u ON u.id=d.user_id WHERE d.id=@d AND (@manager OR d.user_id=@u) AND (d.user_id=@u OR u.role NOT IN('principal','manager') OR @principal) FOR UPDATE OF d",c,tx);certified.Parameters.AddWithValue("d",device);certified.Parameters.AddWithValue("manager",a.Manager&&mayManage);certified.Parameters.AddWithValue("u",a.UserId);certified.Parameters.AddWithValue("principal",a.Role=="principal");var isCertified=await certified.ExecuteScalarAsync(ct);if(isCertified is null)throw new ApiFailure(404,"device_not_found");
+        await using var governance=new NpgsqlCommand("SELECT auth.governance_blocks_revocation(@devices,NULL)",c,tx);governance.Parameters.AddWithValue("devices",new[]{device});if(await governance.ExecuteScalarAsync(ct) is true)throw new ApiFailure(409,"last_principal_governance_required");
+        await using var principalScope=new NpgsqlCommand("SELECT auth.principal_governance_targeted(@devices,NULL)",c,tx);principalScope.Parameters.AddWithValue("devices",new[]{device});if(await principalScope.ExecuteScalarAsync(ct) is true)throw new ApiFailure(409,"principal_governance_required");
+        if(isCertified is true)throw new ApiFailure(403,"signed_revocations_required");
+        await using var cmd=new NpgsqlCommand("UPDATE auth.device SET revoked_at=now() WHERE id=@d AND (@manager OR user_id=@u) RETURNING id",c,tx);cmd.Parameters.AddWithValue("d",device);cmd.Parameters.AddWithValue("manager",a.Manager&&mayManage);cmd.Parameters.AddWithValue("u",a.UserId);if(await cmd.ExecuteScalarAsync(ct) is null)throw new ApiFailure(404,"device_not_found");
         await using var revoke=new NpgsqlCommand("UPDATE auth.session SET revoked_at=now() WHERE device_id=@d; UPDATE core.channel SET frozen=true WHERE (task_id,kind) IN(SELECT task_id,channel FROM core.channel_device WHERE device_id=@d AND removed_at IS NULL); UPDATE core.channel_device SET removed_at=now() WHERE device_id=@d AND removed_at IS NULL",c,tx);revoke.Parameters.AddWithValue("d",device);await revoke.ExecuteNonQueryAsync(ct);await tx.CommitAsync(ct);
     }
     public async Task Enable(Actor a,Guid user,bool enabled,CancellationToken ct)
@@ -106,6 +114,7 @@ public sealed class IdentityService : IDisposable
         if(!a.Manager||user==a.UserId)throw new ApiFailure(403,"forbidden");
         await using var c=await source.OpenConnectionAsync(ct);await using var tx=await c.BeginTransactionAsync(ct);
         await Bind(c,tx,a,ct);
+        if(!enabled){await using var eligible=new NpgsqlCommand("SELECT role FROM auth.app_user WHERE id=@u AND (role NOT IN('principal','manager') OR @principal) FOR UPDATE",c,tx);eligible.Parameters.AddWithValue("u",user);eligible.Parameters.AddWithValue("principal",a.Role=="principal");var targetRole=await eligible.ExecuteScalarAsync(ct) as string??throw new ApiFailure(404,"user_not_found");if(targetRole=="principal")throw new ApiFailure(409,"principal_governance_required");await using var governance=new NpgsqlCommand("SELECT auth.governance_blocks_revocation(@devices,@user)",c,tx);governance.Parameters.AddWithValue("devices",Array.Empty<Guid>());governance.Parameters.AddWithValue("user",user);if(await governance.ExecuteScalarAsync(ct) is true)throw new ApiFailure(409,"last_principal_governance_required");}
         await using var cmd=new NpgsqlCommand("UPDATE auth.app_user SET enabled=@enabled,revision=revision+1 WHERE id=@u AND (role NOT IN ('principal','manager') OR @principal) RETURNING id",c,tx);cmd.Parameters.AddWithValue("enabled",enabled);cmd.Parameters.AddWithValue("u",user);cmd.Parameters.AddWithValue("principal",a.Role=="principal");if(await cmd.ExecuteScalarAsync(ct) is null)throw new ApiFailure(404,"user_not_found");
         if(!enabled){await using var r=new NpgsqlCommand("UPDATE auth.session SET revoked_at=now() WHERE user_id=@u; UPDATE core.channel SET frozen=true WHERE (task_id,kind) IN(SELECT cd.task_id,cd.channel FROM core.channel_device cd JOIN auth.device d ON d.id=cd.device_id WHERE d.user_id=@u AND cd.removed_at IS NULL); UPDATE core.channel_device SET removed_at=now() WHERE device_id IN(SELECT id FROM auth.device WHERE user_id=@u)",c,tx);r.Parameters.AddWithValue("u",user);await r.ExecuteNonQueryAsync(ct);}await tx.CommitAsync(ct);
     }

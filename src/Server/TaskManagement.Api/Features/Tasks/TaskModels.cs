@@ -2,13 +2,14 @@ namespace TaskManagement.Api.Features.Tasks;
 
 public enum TaskPhase { Draft, Assigned, Active, Review, Closed, Cancelled }
 public enum TaskPriority { Normal = 1, High = 2, Urgent = 3, Critical = 4 }
-public sealed record TaskListItem(Guid Id, string PublicReference, TaskPhase Phase, TaskPriority Priority, DateTimeOffset DueAt, long Revision);
-public sealed record CreateTaskRequest(string EncryptedPayload, TaskPriority Priority, DateTimeOffset DueAt, Guid IdempotencyKey, string TimeZone = "Asia/Damascus");
+public sealed record TaskListItem(Guid Id, string PublicReference, TaskPhase Phase, TaskPriority Priority, DateTimeOffset DueAt, long Revision, Guid? OwnerId = null);
+public sealed record CreateTaskRequest(string EncryptedPayload, TaskPriority Priority, DateTimeOffset DueAt, Guid IdempotencyKey, string TimeZone = "Asia/Damascus", [property: System.Text.Json.Serialization.JsonPropertyName("id")] Guid? ClientGeneratedId = null);
 public sealed record CreateTaskResponse(Guid Id, string PublicReference, TaskPhase Phase, long Revision);
 public sealed record AcknowledgeTaskRequest(long ExpectedRevision);
 public sealed record AppendPacketRequest(string Channel, string Kind, long Epoch, long Sequence, string CiphertextBase64, string IdempotencyKey);
-public sealed record TransitionRequest(TaskPhase Phase, long ExpectedRevision, string? EncryptedReason = null);
-public sealed record AssignTaskRequest(Guid[] Members, long ExpectedRevision);
+public sealed record TransitionRequest(TaskPhase Phase, long ExpectedRevision, string? EncryptedReason = null,long? Epoch = null,Guid? IdempotencyKey = null);
+public sealed record AssignTaskRequest(Guid[] Members, long ExpectedRevision, Guid? LeadUserId = null);
+public sealed record OwnerTransferRequest(Guid NewOwnerId,long ExpectedRevision);
 public sealed record UpdateTaskRequest(TaskPriority Priority,DateTimeOffset DueAt,long ExpectedRevision,string? EncryptedPayload = null);
 public sealed record TaskCursor(DateTimeOffset DueAt, Guid Id);
 public sealed record TaskPage(IReadOnlyList<TaskListItem> Items, TaskCursor? NextCursor);

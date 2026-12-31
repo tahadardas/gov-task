@@ -8,6 +8,11 @@ namespace TaskManagement.Api.Features.Realtime;
 [Authorize]
 public sealed class UpdatesHub(DatabaseSession db,IdentityService identity):Hub
 {
+    public override async Task OnConnectedAsync()
+    {
+        if(Context.User is null||!await identity.Validate(Context.User,Context.ConnectionAborted)){Context.Abort();return;}
+        var a=Actor.From(Context.User);await Groups.AddToGroupAsync(Context.ConnectionId,$"session:{a.SessionId:N}",Context.ConnectionAborted);await base.OnConnectedAsync();
+    }
     public async Task Subscribe(Guid taskId,string channel)
     {
         if(Context.User is null||!await identity.Validate(Context.User,Context.ConnectionAborted))throw new HubException("invalid_session");

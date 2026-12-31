@@ -1,6 +1,9 @@
 # نتائج الاختبارات الحالية
 
 ## أحدث نتائج مستقلة
+-020:119 checks فعليةTLS/PostgreSQL/MLS و89compatibility نجحت؛ safeRoleChange/ownerTransfer/revision/signedrevocations/currentCryptoMembership، ولاimplicitkeys. Fixturesالعميلين يمكنترقيتهما، ولاينبغيتخفيفالـguard.
+- Web95tests/build/audit ناجحة؛ ChromeHTTPS/TrustedTypes smoke يمنعفتحkeyscopeبلامصادقة. هذا ليس full live journey: fixture019 مقابلDLLيتطلب020، دونتخفيفguard؛ `src/Web/IMPLEMENTATION-STATE.md`.
+- Android التشغيلي checkpoint:15unit،7ARM64component،6TMA2WASM↔Rust/JNIpairs وتجديدexpiredleaf نجحت؛ builddebug/unsignedrelease/lint نجحت. لا liveAPIjourney ولا physicalphoneproof، و25MiB لم تختبر:1MiB فقط وحدJNI4MiB قيدالإصلاح. تحفظالمعاييركتجاربمكونات لا كقبولمنظومة.
 - SBOM جديد560components، NuGetaudit نظيف وفقالمصدر؛ cargo-audit فحص176dependencies وأظهرتحذيرunmaintained RUSTSEC-2026-0173 بلاfixedupgrade، وليسنتيجةخاليةمنالتحذيرات.
 - أحدثخادم019: **310 assertions** فعلية نجحت؛ **89 compatibility assertions** معززة نجحت، و66 فحصMFA/recovery مثبتة عند018. أصبحت قراراتWORK والمعوقاتciphertext+sequence+outbox+history ذرية. لم تُضعفنتائجالرفض لتسهيلالتوافق.
 - Rust بعدcredentialrenewal: **35 tests** نجحت، WASM/Node renewal smoke نجح، ومرشحاAndroid الجديدان بُنيا معexports/16KiB/provenance. لا تخلط المرشحاتالجديدة معJNI المثبتةقبلالتجديد؛ Android ينسّق الإدخالوالاختبار.

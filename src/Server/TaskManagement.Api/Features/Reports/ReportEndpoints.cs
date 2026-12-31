@@ -40,7 +40,11 @@ public static class ReportEndpoints
                 await using var cmd=new NpgsqlCommand(sql,c,tx);cmd.Parameters.AddWithValue("start",bounds.Start.UtcDateTime);cmd.Parameters.AddWithValue("end",bounds.End.UtcDateTime);await using var rd=await cmd.ExecuteReaderAsync(ct);await rd.ReadAsync(ct);
                 return new{period,start=bounds.Start,end=bounds.End,opening=rd.GetInt64(0),newTasks=rd.GetInt64(1),closed=rd.GetInt64(2),cancelled=rd.GetInt64(3),closing=rd.GetInt64(4),due=rd.GetInt64(5),overdue=rd.GetInt64(6),unacknowledged=rd.GetInt64(7),openObstacles=rd.GetInt64(8)};
             },ct));
-        }).RequireAuthorization("manager");
+        }).RequireAuthorization("reports.read");
+        routes.MapPost("/api/v1/reports/exports",async(ReportExportRequest q,HttpContext h,DatabaseSession db,CancellationToken ct)=>{
+            if(q.Format is not("pdf" or "xlsx"))throw new ApiFailure(400,"invalid_export_format");ReportPeriods.Bounds(q.Period,q.At);var a=Actor.From(h.User);var id=Guid.CreateVersion7();await db.Run(a,async(c,tx)=>{await using var cmd=new NpgsqlCommand("INSERT INTO core.audit_event(actor_device,action,entity_type,entity_id,context) VALUES(@d,'report.export.requested','report',@id,jsonb_build_object('period',@period::text,'format',@format::text,'at',@at::timestamptz))",c,tx);cmd.Parameters.AddWithValue("d",a.DeviceId);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("period",q.Period);cmd.Parameters.AddWithValue("format",q.Format);cmd.Parameters.AddWithValue("at",q.At.UtcDateTime);await cmd.ExecuteNonQueryAsync(ct);return true;},ct);return Results.Ok(new{id});
+        }).RequireAuthorization("reports.export");
         return routes;
     }
 }
+public sealed record ReportExportRequest(string Period,string Format,DateTimeOffset At);

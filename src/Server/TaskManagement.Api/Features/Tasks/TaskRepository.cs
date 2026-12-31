@@ -10,7 +10,7 @@ public sealed class TaskRepository(DatabaseSession db)
 {
     public Task<TaskPage> ListAsync(Actor actor, int limit, DateTimeOffset? due, Guid? after, TaskPhase? phase, CancellationToken ct) => db.Run(actor, async (c, tx) =>
     {
-        await using var cmd = new NpgsqlCommand("SELECT id,public_reference,phase::text,priority,due_at,revision FROM core.task WHERE (@phase IS NULL OR phase::text=@phase) AND (@due IS NULL OR (due_at,id)>(@due,@after)) ORDER BY due_at,id LIMIT @limit", c, tx);
+        await using var cmd = new NpgsqlCommand("SELECT id,public_reference,phase::text,priority,due_at,revision,owner_id FROM core.task WHERE (@phase IS NULL OR phase::text=@phase) AND (@due IS NULL OR (due_at,id)>(@due,@after)) ORDER BY due_at,id LIMIT @limit", c, tx);
         cmd.Parameters.AddWithValue("phase", NpgsqlDbType.Text, phase?.ToString().ToLowerInvariant() ?? (object)DBNull.Value);
         cmd.Parameters.AddWithValue("due", NpgsqlDbType.TimestampTz, due?.UtcDateTime ?? (object)DBNull.Value);
         cmd.Parameters.AddWithValue("after", after ?? Guid.Empty); cmd.Parameters.AddWithValue("limit", limit + 1);
@@ -23,19 +23,22 @@ public sealed class TaskRepository(DatabaseSession db)
     }, ct);
 
     public Task<TaskListItem> GetAsync(Actor a, Guid id, CancellationToken ct) => db.Run(a, (c, t) => Get(c, t, id, false, ct), ct);
+    public Task<TaskListItem> TransferOwnerAsync(Actor a,Guid id,OwnerTransferRequest q,CancellationToken ct)=>db.Run(a,async(c,tx)=>{
+        await Get(c,tx,id,false,ct);await using var cmd=new NpgsqlCommand("SELECT core.transfer_owner(@task,@owner,@revision)",c,tx);cmd.Parameters.AddWithValue("task",id);cmd.Parameters.AddWithValue("owner",q.NewOwnerId);cmd.Parameters.AddWithValue("revision",q.ExpectedRevision);await cmd.ExecuteScalarAsync(ct);return await Get(c,tx,id,false,ct);
+    },ct);
     public Task<TaskListItem> UpdateAsync(Actor a,Guid id,UpdateTaskRequest r,CancellationToken ct)
     {
         if(!a.Manager||!Enum.IsDefined(r.Priority)||r.DueAt<=DateTimeOffset.UtcNow)throw new ApiFailure(400,"invalid_task_update");var payload=r.EncryptedPayload is null?null:TaskRules.Decode(r.EncryptedPayload);
         return db.Run(a,async(c,tx)=>{var old=await Get(c,tx,id,true,ct);await RequireOwner(c,tx,a,id,ct);if(old.Revision!=r.ExpectedRevision||old.Phase is TaskPhase.Closed or TaskPhase.Cancelled)throw new ApiFailure(409,"revision_or_phase_conflict");if(payload is not null&&old.Phase!=TaskPhase.Draft)throw new ApiFailure(409,"draft_only_payload_edit");
             await using var cmd=new NpgsqlCommand("UPDATE core.task SET priority=@p,due_at=@due,encrypted_payload=coalesce(@payload,encrypted_payload),revision=revision+1,changed_at=now() WHERE id=@id",c,tx);cmd.Parameters.AddWithValue("p",(short)r.Priority);cmd.Parameters.AddWithValue("due",r.DueAt.UtcDateTime);cmd.Parameters.AddWithValue("payload",NpgsqlDbType.Bytea,payload??(object)DBNull.Value);cmd.Parameters.AddWithValue("id",id);await cmd.ExecuteNonQueryAsync(ct);
-            if(r.DueAt!=old.DueAt){await using var jobs=new NpgsqlCommand("WITH changed AS(UPDATE jobs.reminder SET cancelled_at=now() WHERE task_id=@task AND kind='due' AND completed_at IS NULL AND cancelled_at IS NULL RETURNING recipient_id,kind,run_at) INSERT INTO jobs.reminder(id,task_id,recipient_id,kind,run_at) SELECT gen_random_uuid(),@task,recipient_id,kind,greatest(now(),run_at+@delta) FROM changed",c,tx);jobs.Parameters.AddWithValue("task",id);jobs.Parameters.AddWithValue("delta",r.DueAt-old.DueAt);await jobs.ExecuteNonQueryAsync(ct);}
+            if(r.DueAt!=old.DueAt){await using var jobs=new NpgsqlCommand("SELECT jobs.reschedule_due(@task,@delta)",c,tx);jobs.Parameters.AddWithValue("task",id);jobs.Parameters.AddWithValue("delta",r.DueAt-old.DueAt);await jobs.ExecuteScalarAsync(ct);}
             await DatabaseSession.Audit(c,tx,a,"task.updated",id,ct);return await Get(c,tx,id,false,ct);
         },ct);
     }
     public Task<object> MembersAsync(Actor a,Guid id,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>
     {await Get(c,tx,id,false,ct);await using var cmd=new NpgsqlCommand("SELECT person_id,acknowledged_at,lead,chat,money_access FROM core.task_member WHERE task_id=@id AND removed_at IS NULL ORDER BY person_id LIMIT 100",c,tx);cmd.Parameters.AddWithValue("id",id);await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct))items.Add(new{personId=rd.GetGuid(0),acknowledgedAt=rd.IsDBNull(1)?(DateTime?)null:rd.GetDateTime(1),lead=rd.GetBoolean(2),chat=rd.GetBoolean(3),moneyAccess=rd.GetString(4)});return new{items};},ct);
     public Task<object> HistoryAsync(Actor a,Guid id,long after,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>
-    {if(after<0)throw new ApiFailure(400,"invalid_cursor");await Get(c,tx,id,false,ct);await using var cmd=new NpgsqlCommand("SELECT from_phase::text,to_phase::text,actor_id,revision,created_at FROM core.task_transition WHERE task_id=@id AND revision>@after ORDER BY revision LIMIT 100",c,tx);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("after",after);await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct))items.Add(new{from=rd.GetString(0),to=rd.GetString(1),actorId=rd.GetGuid(2),revision=rd.GetInt64(3),createdAt=rd.GetDateTime(4)});return new{items};},ct);
+    {if(after<0)throw new ApiFailure(400,"invalid_cursor");await Get(c,tx,id,false,ct);await using var cmd=new NpgsqlCommand("SELECT from_phase::text,to_phase::text,actor_id,revision,created_at,core.work_history_proof(id)::text FROM core.task_transition WHERE task_id=@id AND revision>@after ORDER BY revision LIMIT 100",c,tx);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("after",after);await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct)){if(rd.IsDBNull(5))items.Add(new{from=rd.GetString(0),to=rd.GetString(1),actorId=rd.GetGuid(2),revision=rd.GetInt64(3),createdAt=rd.GetDateTime(4)});else{var proof=JsonSerializer.Deserialize<JsonElement>(rd.GetString(5));items.Add(new{from=rd.GetString(0),to=rd.GetString(1),actorId=rd.GetGuid(2),revision=rd.GetInt64(3),createdAt=rd.GetDateTime(4),encryptedReason=proof.GetProperty("encryptedReason"),messageId=proof.GetProperty("messageId"),epoch=proof.GetProperty("epoch"),packetId=proof.GetProperty("packetId")});}}return new{items};},ct);
     public Task<TaskListItem> CreateAsync(Actor a, CreateTaskRequest r, CancellationToken ct)
     {
         if (!a.Manager) throw new ApiFailure(403, "manager_required");
@@ -57,7 +60,8 @@ public sealed class TaskRepository(DatabaseSession db)
                     var oldId = rd.GetGuid(1); await rd.DisposeAsync(); return await Get(c, tx, oldId, false, ct);
                 }
             }
-            var id = Guid.CreateVersion7();
+            var id = r.ClientGeneratedId ?? Guid.CreateVersion7();
+            if(id==Guid.Empty)throw new ApiFailure(400,"invalid_task_id");
             await using var cmd = new NpgsqlCommand("INSERT INTO core.task(id,public_reference,encrypted_payload,priority,due_at,time_zone,owner_id) VALUES(@id,@ref,@payload,@p,@due,@zone,@u)", c, tx);
             cmd.Parameters.AddWithValue("id", id); cmd.Parameters.AddWithValue("ref", $"T-{DateTime.UtcNow:yyyy}-{id:N}"); cmd.Parameters.AddWithValue("payload", payload);
             cmd.Parameters.AddWithValue("p", (short)r.Priority); cmd.Parameters.AddWithValue("due", r.DueAt.UtcDateTime); cmd.Parameters.AddWithValue("zone", r.TimeZone); cmd.Parameters.AddWithValue("u", a.UserId);
@@ -72,6 +76,7 @@ public sealed class TaskRepository(DatabaseSession db)
     public Task<TaskListItem> AssignAsync(Actor a, Guid id, AssignTaskRequest r, CancellationToken ct) => db.Run(a, async (c, tx) =>
     {
         if (!a.Manager || r.Members.Length is < 1 or > 50 || r.Members.Any(x => x == Guid.Empty) || r.Members.Distinct().Count()!=r.Members.Length) throw new ApiFailure(400, "invalid_members");
+        var lead=r.LeadUserId??r.Members[0];if(!r.Members.Contains(lead))throw new ApiFailure(400,"lead_must_be_member");
         var current = await Get(c, tx, id, true, ct);
         await RequireOwner(c, tx, a, id, ct);
         if (current.Revision != r.ExpectedRevision || current.Phase != TaskPhase.Draft) throw new ApiFailure(409, "revision_or_phase_conflict");
@@ -79,8 +84,8 @@ public sealed class TaskRepository(DatabaseSession db)
         {valid.Parameters.AddWithValue("ids",r.Members);if((int)(await valid.ExecuteScalarAsync(ct))! !=r.Members.Length)throw new ApiFailure(400,"inactive_or_unknown_member");}
         foreach (var user in r.Members)
         {
-            await using var m = new NpgsqlCommand("INSERT INTO core.task_member(task_id,person_id,chat,owner_id) VALUES(@id,@u,true,@owner)", c, tx);
-            m.Parameters.AddWithValue("id", id); m.Parameters.AddWithValue("u", user);m.Parameters.AddWithValue("owner",a.UserId); await m.ExecuteNonQueryAsync(ct);
+            await using var m = new NpgsqlCommand("INSERT INTO core.task_member(task_id,person_id,chat,owner_id,lead) VALUES(@id,@u,true,@owner,@lead)", c, tx);
+            m.Parameters.AddWithValue("id", id); m.Parameters.AddWithValue("u", user);m.Parameters.AddWithValue("owner",a.UserId);m.Parameters.AddWithValue("lead",user==lead); await m.ExecuteNonQueryAsync(ct);
         }
         await using var cmd = new NpgsqlCommand("UPDATE core.task SET phase='assigned',assigned_at=now(),revision=revision+1,changed_at=now() WHERE id=@id", c, tx);
         cmd.Parameters.AddWithValue("id", id); await cmd.ExecuteNonQueryAsync(ct);
@@ -101,15 +106,19 @@ public sealed class TaskRepository(DatabaseSession db)
     }, ct);
     public Task<TaskListItem> TransitionAsync(Actor a, Guid id, TransitionRequest r, CancellationToken ct) => db.Run(a, async (c, tx) =>
     {
+        var reason = r.EncryptedReason is null ? null : TaskRules.Decode(r.EncryptedReason);
+        if(reason is not null)WorkActions.RequireProof(r.Epoch,r.IdempotencyKey);
+        if(r.IdempotencyKey.HasValue&&await DomainIdempotency.Replay(c,tx,a,r.IdempotencyKey.Value,id,"task.transition",SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new{id,r})),ct))return await Get(c,tx,id,false,ct);
         var current = await Get(c, tx, id, true, ct);
         var owner = await IsOwner(c, tx, a, id, ct);
+        if(current.Phase==TaskPhase.Active&&r.Phase==TaskPhase.Review&&!owner){await using var lead=new NpgsqlCommand("SELECT 1 FROM core.task_member WHERE task_id=@id AND person_id=@u AND lead AND removed_at IS NULL",c,tx);lead.Parameters.AddWithValue("id",id);lead.Parameters.AddWithValue("u",a.UserId);if(await lead.ExecuteScalarAsync(ct) is null)throw new ApiFailure(403,"lead_or_owner_required");}
         if(current.Phase==TaskPhase.Assigned&&r.Phase==TaskPhase.Active)throw new ApiFailure(409,"explicit_receipt_required");
         if (current.Revision != r.ExpectedRevision || !TaskRules.CanTransition(current.Phase, r.Phase, owner)) throw new ApiFailure(409, "invalid_transition");
-        var reason = r.EncryptedReason is null ? null : TaskRules.Decode(r.EncryptedReason);
         if ((r.Phase==TaskPhase.Cancelled || current.Phase is TaskPhase.Review or TaskPhase.Closed && r.Phase==TaskPhase.Active) && reason is null) throw new ApiFailure(400,"reason_required");
+        Guid? packet=reason is null?null:await WorkActions.Packet(c,tx,id,r.IdempotencyKey!.Value,r.Epoch!.Value,reason,ct);
         await using var cmd = new NpgsqlCommand("UPDATE core.task SET phase=@phase::core.task_phase,revision=revision+1,changed_at=now(),closed_at=CASE WHEN @phase='closed' THEN now() ELSE NULL END WHERE id=@id", c, tx);
         cmd.Parameters.AddWithValue("phase", r.Phase.ToString().ToLowerInvariant()); cmd.Parameters.AddWithValue("id", id); await cmd.ExecuteNonQueryAsync(ct);
-        await History(c, tx, a, current, r.Phase, reason, ct);
+        await History(c, tx, a, current, r.Phase, reason, ct,reason is null?null:r.IdempotencyKey,reason is null?null:r.Epoch,packet);
         return await Get(c, tx, id, false, ct);
     }, ct);
     public Task<object> AppendAsync(Actor a, Guid id, AppendPacketRequest r, CancellationToken ct)
@@ -120,6 +129,7 @@ public sealed class TaskRepository(DatabaseSession db)
         return db.Run<object>(a, async (c, tx) =>
         {
             await Get(c, tx, id, false, ct);
+            await using(var permission=new NpgsqlCommand("SELECT d.can_write FROM core.channel c JOIN core.channel_device d ON d.task_id=c.task_id AND d.channel=c.kind WHERE c.task_id=@id AND c.kind=@channel AND d.device_id=auth.device_id() AND d.removed_at IS NULL",c,tx)){permission.Parameters.AddWithValue("id",id);permission.Parameters.AddWithValue("channel",r.Channel);var mayWrite=await permission.ExecuteScalarAsync(ct);if(mayWrite is null)throw new ApiFailure(404,"channel_not_found");if(mayWrite is false)throw new ApiFailure(403,"channel_read_only");}
             await using var channel = new NpgsqlCommand("SELECT epoch,frozen,next_sequence FROM core.channel WHERE task_id=@id AND kind=@channel FOR UPDATE",c,tx);
             channel.Parameters.AddWithValue("id",id); channel.Parameters.AddWithValue("channel",r.Channel);
             await using var rd = await channel.ExecuteReaderAsync(ct);
@@ -147,9 +157,9 @@ public sealed class TaskRepository(DatabaseSession db)
     public Task<object> PacketsAsync(Actor a,Guid id,string channel,long after,int limit,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>
     {
         await Get(c,tx,id,false,ct);
-        await using var cmd=new NpgsqlCommand("SELECT id,epoch,sequence_no,sealed_payload FROM core.packet WHERE task_id=@id AND channel=@ch AND sequence_no>@after ORDER BY sequence_no LIMIT @limit",c,tx);
+        await using var cmd=new NpgsqlCommand("SELECT id,epoch,sequence_no,sealed_payload,idempotency_key,sender_device FROM core.packet WHERE task_id=@id AND channel=@ch AND sequence_no>@after ORDER BY sequence_no LIMIT @limit",c,tx);
         cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("ch",channel);cmd.Parameters.AddWithValue("after",after);cmd.Parameters.AddWithValue("limit",limit);
-        await using var rd=await cmd.ExecuteReaderAsync(ct);var rows=new List<object>();while(await rd.ReadAsync(ct)) rows.Add(new{id=rd.GetGuid(0),epoch=rd.GetInt64(1),sequence=rd.GetInt64(2),ciphertextBase64=Convert.ToBase64String(rd.GetFieldValue<byte[]>(3))});return new{items=rows};
+        await using var rd=await cmd.ExecuteReaderAsync(ct);var rows=new List<object>();while(await rd.ReadAsync(ct)) rows.Add(new{id=rd.GetGuid(0),epoch=rd.GetInt64(1),sequence=rd.GetInt64(2),ciphertextBase64=Convert.ToBase64String(rd.GetFieldValue<byte[]>(3)),messageId=rd.GetGuid(4),senderDevice=rd.GetGuid(5)});return new{items=rows};
     },ct);
     public Task<object> DashboardAsync(Actor a,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>
     {
@@ -158,16 +168,27 @@ public sealed class TaskRepository(DatabaseSession db)
     },ct);
     private static async Task<TaskListItem> Get(NpgsqlConnection c,NpgsqlTransaction t,Guid id,bool locked,CancellationToken ct)
     {
-        await using var cmd=new NpgsqlCommand("SELECT id,public_reference,phase::text,priority,due_at,revision FROM core.task WHERE id=@id"+(locked?" FOR UPDATE":""),c,t);cmd.Parameters.AddWithValue("id",id);await using var rd=await cmd.ExecuteReaderAsync(ct);if(!await rd.ReadAsync(ct))throw new ApiFailure(404,"task_not_found");return Read(rd);
+        await using var cmd=new NpgsqlCommand("SELECT id,public_reference,phase::text,priority,due_at,revision,owner_id FROM core.task WHERE id=@id"+(locked?" FOR UPDATE":""),c,t);cmd.Parameters.AddWithValue("id",id);await using var rd=await cmd.ExecuteReaderAsync(ct);if(!await rd.ReadAsync(ct))throw new ApiFailure(404,"task_not_found");return Read(rd);
     }
     private static async Task<bool> IsOwner(NpgsqlConnection c,NpgsqlTransaction tx,Actor a,Guid id,CancellationToken ct)
     {await using var cmd=new NpgsqlCommand("SELECT owner_id=@u FROM core.task WHERE id=@id",c,tx);cmd.Parameters.AddWithValue("u",a.UserId);cmd.Parameters.AddWithValue("id",id);return await cmd.ExecuteScalarAsync(ct) is true;}
     private static async Task RequireOwner(NpgsqlConnection c,NpgsqlTransaction tx,Actor a,Guid id,CancellationToken ct)
     {if(!await IsOwner(c,tx,a,id,ct))throw new ApiFailure(403,"owner_required");}
-    private static async Task History(NpgsqlConnection c,NpgsqlTransaction tx,Actor a,TaskListItem old,TaskPhase to,byte[]? reason,CancellationToken ct)
+    private static async Task History(NpgsqlConnection c,NpgsqlTransaction tx,Actor a,TaskListItem old,TaskPhase to,byte[]? reason,CancellationToken ct,Guid? messageId = null,long? epoch = null,Guid? packetId = null)
     {
-        await using var cmd=new NpgsqlCommand("INSERT INTO core.task_transition(task_id,actor_id,from_phase,to_phase,encrypted_reason,revision) VALUES(@id,@u,@from::core.task_phase,@to::core.task_phase,@reason,@rev)",c,tx);
+        await using var cmd=new NpgsqlCommand("INSERT INTO core.task_transition(task_id,actor_id,from_phase,to_phase,encrypted_reason,revision,message_id,epoch,packet_id) VALUES(@id,@u,@from::core.task_phase,@to::core.task_phase,@reason,@rev,@message,@epoch,@packet)",c,tx);
+        cmd.Parameters.AddWithValue("message",NpgsqlDbType.Uuid,messageId??(object)DBNull.Value);cmd.Parameters.AddWithValue("epoch",NpgsqlDbType.Bigint,epoch??(object)DBNull.Value);cmd.Parameters.AddWithValue("packet",NpgsqlDbType.Uuid,packetId??(object)DBNull.Value);
         cmd.Parameters.AddWithValue("id",old.Id);cmd.Parameters.AddWithValue("u",a.UserId);cmd.Parameters.AddWithValue("from",old.Phase.ToString().ToLowerInvariant());cmd.Parameters.AddWithValue("to",to.ToString().ToLowerInvariant());cmd.Parameters.AddWithValue("reason",NpgsqlDbType.Bytea,reason??(object)DBNull.Value);cmd.Parameters.AddWithValue("rev",old.Revision+1);await cmd.ExecuteNonQueryAsync(ct);await DatabaseSession.Audit(c,tx,a,"task."+to.ToString().ToLowerInvariant(),old.Id,ct);
     }
-    private static TaskListItem Read(NpgsqlDataReader r)=>new(r.GetGuid(0),r.GetString(1),Enum.Parse<TaskPhase>(r.GetString(2),true),(TaskPriority)r.GetInt16(3),new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(4),DateTimeKind.Utc)),r.GetInt64(5));
+    private static TaskListItem Read(NpgsqlDataReader r)=>new(r.GetGuid(0),r.GetString(1),Enum.Parse<TaskPhase>(r.GetString(2),true),(TaskPriority)r.GetInt16(3),new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(4),DateTimeKind.Utc)),r.GetInt64(5),r.IsDBNull(6)?null:r.GetGuid(6));
+    public Task<object> ContentAsync(Actor a,Guid id,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>{
+        await using var cmd=new NpgsqlCommand("SELECT core.task_content(@id)",c,tx);cmd.Parameters.AddWithValue("id",id);var bytes=await cmd.ExecuteScalarAsync(ct) as byte[]??throw new ApiFailure(404,"content_not_found");return new{encryptedPayload=Convert.ToBase64String(bytes)};
+    },ct);
+    public Task<object> ChannelsAsync(Actor a,Guid id,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>{
+        await Get(c,tx,id,false,ct);await using var cmd=new NpgsqlCommand("SELECT kind,epoch,frozen FROM core.channel WHERE task_id=@id ORDER BY kind",c,tx);cmd.Parameters.AddWithValue("id",id);await using var r=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await r.ReadAsync(ct))items.Add(new{kind=r.GetString(0),epoch=r.GetInt64(1),frozen=r.GetBoolean(2)});return new{items};
+    },ct);
+    public Task<object> CommitsAsync(Actor a,Guid id,string channel,long after,int limit,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>{
+        if(channel is not("WORK" or "CHAT" or "FINANCE" or "RESTRICTED")||after<0||limit is <1 or >100)throw new ApiFailure(400,"invalid_cursor");
+        await using var cmd=new NpgsqlCommand("SELECT id,base_epoch,sealed_commit,device_ids,writer_ids,created_by FROM core.membership_update WHERE task_id=@id AND channel=@ch AND base_epoch+1>@after ORDER BY base_epoch LIMIT @limit",c,tx);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("ch",channel);cmd.Parameters.AddWithValue("after",after);cmd.Parameters.AddWithValue("limit",limit);await using var r=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await r.ReadAsync(ct))items.Add(new{id=r.GetGuid(0),baseEpoch=r.GetInt64(1),epoch=r.GetInt64(1)+1,commit=Convert.ToBase64String(r.GetFieldValue<byte[]>(2)),devices=r.GetFieldValue<Guid[]>(3),writers=r.GetFieldValue<Guid[]>(4),senderDevice=r.GetGuid(5)});return new{items};
+    },ct);
 }
