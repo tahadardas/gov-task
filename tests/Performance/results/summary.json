@@ -1,0 +1,127 @@
+{
+  "recordedAtUtc": "2026-12-31T09:17:43.148497+00:00",
+  "database": "gov_task_perf_20261231101726_30721",
+  "metadata": {
+    "jit": "on",
+    "roles": [
+      {
+        "role": "test_scheduler",
+        "superuser": false,
+        "bypass_rls": false
+      },
+      {
+        "role": "test_runtime",
+        "superuser": false,
+        "bypass_rls": false
+      }
+    ],
+    "counts": {
+      "tasks": 10000,
+      "users": 11,
+      "devices": 11,
+      "members": 20000,
+      "packets": 100000,
+      "sessions": 11,
+      "reminders": 60000
+    },
+    "indexes": [
+      "CREATE UNIQUE INDEX attachment_pkey ON core.attachment USING btree (id)",
+      "CREATE UNIQUE INDEX audit_event_pkey ON core.audit_event USING btree (id)",
+      "CREATE UNIQUE INDEX channel_pkey ON core.channel USING btree (task_id, kind)",
+      "CREATE INDEX channel_device_active_idx ON core.channel_device USING btree (device_id, task_id, channel) WHERE (removed_at IS NULL)",
+      "CREATE UNIQUE INDEX channel_device_pkey ON core.channel_device USING btree (task_id, channel, device_id)",
+      "CREATE UNIQUE INDEX expense_pkey ON core.expense USING btree (id)",
+      "CREATE UNIQUE INDEX expense_task_identity ON core.expense USING btree (id, task_id)",
+      "CREATE UNIQUE INDEX expense_event_expense_id_revision_key ON core.expense_event USING btree (expense_id, revision)",
+      "CREATE UNIQUE INDEX expense_event_pkey ON core.expense_event USING btree (id)",
+      "CREATE UNIQUE INDEX idempotency_pkey ON core.idempotency USING btree (actor_id, key)",
+      "CREATE UNIQUE INDEX key_package_fingerprint_key ON core.key_package USING btree (fingerprint)",
+      "CREATE UNIQUE INDEX key_package_pkey ON core.key_package USING btree (id)",
+      "CREATE UNIQUE INDEX membership_update_pkey ON core.membership_update USING btree (id)",
+      "CREATE UNIQUE INDEX membership_update_task_id_channel_base_epoch_key ON core.membership_update USING btree (task_id, channel, base_epoch)",
+      "CREATE UNIQUE INDEX obstacle_pkey ON core.obstacle USING btree (id)",
+      "CREATE UNIQUE INDEX packet_idempotency_key_key ON core.packet USING btree (idempotency_key)",
+      "CREATE UNIQUE INDEX packet_pkey ON core.packet USING btree (id)",
+      "CREATE UNIQUE INDEX packet_task_id_channel_sequence_no_key ON core.packet USING btree (task_id, channel, sequence_no)",
+      "CREATE INDEX packet_task_idx ON core.packet USING btree (task_id, channel, sequence_no)",
+      "CREATE UNIQUE INDEX schema_version_pkey ON core.schema_version USING btree (version)",
+      "CREATE INDEX task_due_idx ON core.task USING btree (phase, due_at, id)",
+      "CREATE UNIQUE INDEX task_owner_identity ON core.task USING btree (id, owner_id)",
+      "CREATE INDEX task_owner_page_idx ON core.task USING btree (owner_id, due_at, id)",
+      "CREATE UNIQUE INDEX task_pkey ON core.task USING btree (id)",
+      "CREATE UNIQUE INDEX task_public_reference_key ON core.task USING btree (public_reference)",
+      "CREATE INDEX member_person_idx ON core.task_member USING btree (person_id, task_id) WHERE (removed_at IS NULL)",
+      "CREATE UNIQUE INDEX task_member_pkey ON core.task_member USING btree (task_id, person_id)",
+      "CREATE UNIQUE INDEX task_one_lead_idx ON core.task_member USING btree (task_id) WHERE (lead AND (removed_at IS NULL))",
+      "CREATE UNIQUE INDEX task_transition_pkey ON core.task_transition USING btree (id)",
+      "CREATE UNIQUE INDEX task_transition_task_id_revision_key ON core.task_transition USING btree (task_id, revision)",
+      "CREATE UNIQUE INDEX welcome_pkey ON core.welcome USING btree (update_id, device_id)",
+      "CREATE INDEX outbox_cursor_idx ON jobs.outbox USING btree (recipient_id, id)",
+      "CREATE UNIQUE INDEX outbox_pkey ON jobs.outbox USING btree (id)",
+      "CREATE UNIQUE INDEX outbox_reminder_id_key ON jobs.outbox USING btree (reminder_id)",
+      "CREATE INDEX reminder_due_idx ON jobs.reminder USING btree (run_at, id) WHERE ((completed_at IS NULL) AND (cancelled_at IS NULL))",
+      "CREATE UNIQUE INDEX reminder_pkey ON jobs.reminder USING btree (id)"
+    ],
+    "version": "PostgreSQL 18.7 (Homebrew) on aarch64-apple-darwin27.3.0, compiled by Apple clang version 21.0.0 (clang-2100.5.3.3), 64-bit",
+    "work_mem": "4MB",
+    "migrations": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "shared_buffers": "128MB",
+    "max_connections": "100",
+    "runtime_owns_tables": false,
+    "effective_cache_size": "4GB"
+  },
+  "hardware": {
+    "uname": "Darwin F9F97L50DX 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:58:31 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6041 arm64",
+    "sysctl": "hw.memsize: 51539607552\nhw.ncpu: 12\nhw.model: Mac16,8"
+  },
+  "summaries": [
+    {
+      "name": "metadata_principal_page100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 2.83,
+      "firstClientTransactionMs": 4.5767,
+      "databaseMedianMs": 1.644,
+      "databaseP95Ms": 1.745,
+      "clientMedianMs": 1.901,
+      "clientP95Ms": 2.3588
+    },
+    {
+      "name": "metadata_employee_page100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 2.662,
+      "firstClientTransactionMs": 2.4293,
+      "databaseMedianMs": 2.004,
+      "databaseP95Ms": 2.462,
+      "clientMedianMs": 2.3048,
+      "clientP95Ms": 2.4781
+    },
+    {
+      "name": "packet_employee_page100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 0.79,
+      "firstClientTransactionMs": 1.1654,
+      "databaseMedianMs": 0.12,
+      "databaseP95Ms": 0.138,
+      "clientMedianMs": 0.4452,
+      "clientP95Ms": 0.5917
+    },
+    {
+      "name": "reminder_worker_batch100",
+      "warmSamples": 35,
+      "firstDatabaseExecutionMs": 5.885,
+      "firstClientTransactionMs": 1.803,
+      "databaseMedianMs": 1.26,
+      "databaseP95Ms": 1.344,
+      "clientMedianMs": 1.333,
+      "clientP95Ms": 1.5241
+    }
+  ]
+}
