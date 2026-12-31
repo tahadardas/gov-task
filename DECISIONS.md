@@ -15,3 +15,9 @@
 | D11 | React + TypeScript للويب وCompose لتطبيق Android الموحد | قرار حزمة GovTask-Codex يلغي WPF وعميل Windows المثبت. |
 | D12 | API يستهدف ASP.NET Core 10 ويستخدم Npgsql مع مهاجرة SQL مستقلة | يحافظ على PostgreSQL كمرجع تشغيل، ويمنع تشغيل مخطط المرجع مباشرة على قاعدة قائمة. |
 | D13 | وضع LocalLan الحالي loopback HTTP للتشخيص فقط | PostgreSQL وTLS المحلي يحتاجان أدوات غير متاحة حالياً؛ لا يُعرض هذا الوضع كاختبار LAN أو إنتاج. |
+| D14 | كل طلب operational يحتاج مستخدماً وجهازاً وجلسة حية؛ لا local-token أو demo fallback | إغلاق BOLA والحفظ الوهمي والفشل عند غياب DB. |
+| D15 | TOTP + مفتاح جهاز P256 غير قابل للتصدير، جلسة15دقيقة دون refresh | مسار حقيقي محدود؛ passkeys/recovery/refresh تؤجل صراحة ولا تستبدل بإعفاء أمني. |
+| D16 | WASM رسمي عبر Web Worker مع Trusted Types gov-task-worker | لا تشفير بديل؛ raw keys ما زالت في ذاكرة JS/WASM ولا تحمي من JS خادم مخترق. |
+| D17 | TMA2 مع STREAM AES256GCM وAAD؛25MiB كامل envelope | TMA1 ترحيل صريح فقط؛ نواة Android المرفقة قديمة ولا يثبت توافقها مع TMA2. |
+| D18 | فهرس (due_at,id) مبني على EXPLAIN ANALYZE وليس التخمين | قياس10k مهمة أثبت تحسن الصفحة؛ docs/PERFORMANCE-AR.md. |
+| D19 | تثبيت Microsoft.OpenApi2.7.5 داخل major2 | إصلاح CVE-2026-49451 دون تحديث رئيسي عشوائي. |

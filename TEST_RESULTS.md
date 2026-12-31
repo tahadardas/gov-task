@@ -1,0 +1,28 @@
+# نتائج الاختبارات الحالية
+
+## البيئة الحالية
+macOS ARM64؛ Node 22.22؛ .NET SDK 10.0.405؛ PostgreSQL 18.7؛ Rust 1.101.
+قاعدة مستقلة مؤقتة على loopback:55439، Unix socket في مجلد OS بصلاحية700، TCP يستخدم SCRAM. لا تغيير لقواعد المستخدم الأخرى.
+
+## النتائج الفعلية حتى الآن
+- build API Release: نجح دون تحذيرات.
+- `dotnet run --project tests/Server.Tests`: 12/12 بعد تصحيح حد الحزمة؛ فحص جديد لفترات دمشق قيد التشغيل.
+- `tests/Database/rls.sql`: نجح عزل العضو/الغريب، رفض عدم تطابق الجهاز، وتصفير السياق بعد transaction.
+- `PG_TEST_DB=gov_task_api_3 node tests/Api/security.mjs`: 31 assertions نجحت على **production host الحقيقي** عبر HTTPS مع تحقق شهادة؛ login بكلمة المرور+MFA+توقيع الجهاز، BOLA، الاستلام الشخصي، revision، الحفظ/idempotency/epoch، إلغاء الجهاز وتجمد القناة، واستمرارية المهمة بعد restart.
+- فشل الجولة الأولى readiness بسبب نقص SELECT على schema_version؛ أُصلح بهجرة003. فشل الجولة الثانية channel RLS بسبب نقص SELECT على channel_device؛ أُصلح بهجرة004. أعيدت الاختبارات المتأثرة على قاعدة جديدة ونجحت.
+- عينات حزم اختبار API bytes اصطناعية opaque لا تثبت MLS أو E2EE. اختبارات Rust مستقلة عن إثبات Web↔Android.
+- Rust: 25/25 وبناء native Release نجح؛ WASM غير مثبت بعد (تفاصيل في docs/CRYPTO-PROTOCOL-AR.md).
+- Web: 35 اختبارات وبناء production وnpm audit بلا ثغرات معروفة حسب المصدر الحالي؛ لم يثبت client↔API بعد.
+- Android: build debug/release/instrumentation APK و3 unit tests وlint نجحت؛ instrumentation لم تُشغل على جهاز حتى الآن.
+- NuGet audit للخادم مع transitive dependencies: لا ثغرات معروفة وفق المصدر في وقت التنفيذ.
+
+### أدلة أحدث
+- API عبرHTTPS في `gov_task_api_6`:72assertionsنجحت، تشملCookie/CSRFومرفقTMA2بنيوياًومعوقاتومصروفاتواعتماداًمتزامناًومراجعةوسلسلةتدقيق؛ opaquefixturesلاE2EEclaim.
+- UnitC#15/15نجحت؛ NuGetبعدإضافةOpenAPIوجدCVE-2026-49451فيMicrosoft.OpenApi2.0.0، عولجبتثبيت2.7.5، وإعادةauditأثبتتعدموجودثغراتمعروفة.
+- Web72tests/build/TrustedTypessmokeفيChromeHTTPSنجحت؛ لااختبارCRUDbrowseragainstAPIحتىالآن.
+- WASM↔Android:خمسinstrumentationsteps فعليةOK(1test) ومتجهاتw1–w4/verifyنجحت؛ TMA1ونواةAPKقديمةفقط. Android7instrumentationtestsextraنجحتعلىالمحاكي.
+- الأداء:exact10,000tasks/20,000members/60,000reminders/100,000packets،36samplesلكلحالة،median/p95وخططJSONفيtests/Performance/results؛فهرسpageحسنالنتيجةوفقdocs/PERFORMANCE-AR.md.
+- Backupage:0.795s؛technicalrestore0.885sفيقاعدةمستقلة،فحصبصمات وإلغاءاتجلساتوأجهزةوتجميدقنوات.ليسRTOاستردادمحتوىالعملاء،ولاRPOإنتاجمقيساً.
+- PowerShell7.7.1portableverifiedSHA256:11scriptsparseنجحتوSetup/Backup/Restoreاختُبرت؛Windows5.1غيرمختبر.
+
+سيُسجل لكل اختبار الأمر والنتيجة والحدود؛ الاختبار المتعذر ليس ناجحاً.
