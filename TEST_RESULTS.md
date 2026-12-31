@@ -25,4 +25,13 @@ macOS ARM64؛ Node 22.22؛ .NET SDK 10.0.405؛ PostgreSQL 18.7؛ Rust 1.101.
 - Backupage:0.795s؛technicalrestore0.885sفيقاعدةمستقلة،فحصبصمات وإلغاءاتجلساتوأجهزةوتجميدقنوات.ليسRTOاستردادمحتوىالعملاء،ولاRPOإنتاجمقيساً.
 - PowerShell7.7.1portableverifiedSHA256:11scriptsparseنجحتوSetup/Backup/Restoreاختُبرت؛Windows5.1غيرمختبر.
 
+## دورة API النهائية والاختبارات المركّزة
+
+- `PG_TEST_DB=<fresh isolated DB> node tests/Api/security.mjs`: **89 assertions نجحت** في ASP.NET Core **Production** فعلي، مع runtime/identity/scheduler حسابات غير مالكة وغير superuser، PostgreSQL18 وTLS يتحقق من شهادة الاختبار. تضم OpenAPI، CSRF وcookie، رفض جهاز غير معتمد رغم password/MFA، rate limiting، spoofed forwarded proto، BOLA، تعديل الموعد والتذكيرات ذرياً، ماليّة متزامنة، packet Outbox، وحذف عضوية/epoch جديدة.
+- عند تفعيل تحقق JSON الصارم كشف الاختبار أن حقول السبب الاختيارية اعتُبرت مطلوبة؛ صُحح العقد بإعطائها default=null. لم تتغير نتيجة رفض تجاوز دورة الحالات.
+- المهاجرة010 واختبارات SQL المركّزة: عزل runtime عن أسرار الهوية، سماح حساب الهوية، قراءة backup عبر RLS، منع الغريب وpool context reset: نجحت.
+- `tests/Api/static-assets.mjs`: نجح Production schema10 وlogin وملفا JS/CSS وWASM MIME/CSP، مع منع API بلا مصادقة. اكتُشف قبلها أن وضع StaticFiles بعد Authorization يحجب ملفات login؛ نُقلت ملفات build العامة إلى استثناء صريح محدود قبل Authorization، دون استثناء API.
+- `node tools/generate-sbom.mjs`:535 مكوّناً؛ ملف CycloneDX فعلي، رخص/provenance غير المكتملة معلنة.
+- Talisman staged scan: exit1،136low/17high؛ تنبيهات high راجعتها وكانت15 بصمة lockfile واثنين Base32 alphabet. **ليس فحصاً نظيفاً أو مراجعة أمنية مستقلة.**
+
 سيُسجل لكل اختبار الأمر والنتيجة والحدود؛ الاختبار المتعذر ليس ناجحاً.

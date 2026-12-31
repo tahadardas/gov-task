@@ -1,0 +1,46 @@
+using Npgsql;
+using TaskManagement.Api.Database;
+using TaskManagement.Api.Features.Tasks;
+
+namespace TaskManagement.Api.Features.Reports;
+public static class ReportPeriods
+{
+    public static (DateTimeOffset Start,DateTimeOffset End) Bounds(string period,DateTimeOffset instant)
+    {
+        var zone=TimeZoneInfo.FindSystemTimeZoneById("Asia/Damascus");var local=TimeZoneInfo.ConvertTime(instant,zone).Date;
+        DateTime start,end;
+        switch(period){case "daily":start=local;end=start.AddDays(1);break;case "weekly":start=local.AddDays(-((int)local.DayOfWeek+6)%7);end=start.AddDays(7);break;case "monthly":start=new DateTime(local.Year,local.Month,1);end=start.AddMonths(1);break;default:throw new ApiFailure(400,"invalid_period");}
+        return (new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(start,DateTimeKind.Unspecified),zone)),new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(end,DateTimeKind.Unspecified),zone)));
+    }
+}
+public static class ReportEndpoints
+{
+    public static IEndpointRouteBuilder MapReportEndpoints(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/api/v1/reports",async(string period,DateTimeOffset? at,HttpContext h,DatabaseSession db,CancellationToken ct)=>
+        {
+            var actor=Actor.From(h.User);var bounds=ReportPeriods.Bounds(period,at??DateTimeOffset.UtcNow);
+            return Results.Ok(await db.Run<object>(actor,async(c,tx)=>
+            {
+                const string sql="""
+                WITH states AS (
+                 SELECT t.*,coalesce((SELECT tr.to_phase FROM core.task_transition tr WHERE tr.task_id=t.id AND tr.created_at<@start ORDER BY tr.revision DESC LIMIT 1),'draft') AS start_phase,
+                  coalesce((SELECT tr.to_phase FROM core.task_transition tr WHERE tr.task_id=t.id AND tr.created_at<@end ORDER BY tr.revision DESC LIMIT 1),'draft') AS end_phase FROM core.task t
+                ) SELECT count(*) FILTER(WHERE created_at<@start AND start_phase NOT IN ('closed','cancelled')),
+                 count(*) FILTER(WHERE created_at>=@start AND created_at<@end),
+                 count(*) FILTER(WHERE EXISTS(SELECT 1 FROM core.task_transition tr WHERE tr.task_id=states.id AND tr.to_phase='closed' AND tr.created_at>=@start AND tr.created_at<@end)),
+                 count(*) FILTER(WHERE EXISTS(SELECT 1 FROM core.task_transition tr WHERE tr.task_id=states.id AND tr.to_phase='cancelled' AND tr.created_at>=@start AND tr.created_at<@end)),
+                 count(*) FILTER(WHERE created_at<@end AND end_phase NOT IN ('closed','cancelled')),
+                 count(*) FILTER(WHERE due_at>=@start AND due_at<@end AND phase NOT IN ('closed','cancelled')),
+                 count(*) FILTER(WHERE due_at<now() AND phase NOT IN ('closed','cancelled')),
+                 count(*) FILTER(WHERE EXISTS(SELECT 1 FROM core.task_member m WHERE m.task_id=states.id AND m.removed_at IS NULL AND m.acknowledged_at IS NULL)),
+                 (SELECT count(*) FROM core.obstacle WHERE resolved_at IS NULL)
+                FROM states
+                """;
+                await using var cmd=new NpgsqlCommand(sql,c,tx);cmd.Parameters.AddWithValue("start",bounds.Start.UtcDateTime);cmd.Parameters.AddWithValue("end",bounds.End.UtcDateTime);await using var rd=await cmd.ExecuteReaderAsync(ct);await rd.ReadAsync(ct);
+                return new{period,start=bounds.Start,end=bounds.End,opening=rd.GetInt64(0),newTasks=rd.GetInt64(1),closed=rd.GetInt64(2),cancelled=rd.GetInt64(3),closing=rd.GetInt64(4),due=rd.GetInt64(5),overdue=rd.GetInt64(6),unacknowledged=rd.GetInt64(7),openObstacles=rd.GetInt64(8)};
+            },ct));
+        }).RequireAuthorization("manager");
+        return routes;
+    }
+}

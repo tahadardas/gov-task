@@ -1,45 +1,28 @@
-# تشغيل GovTask محلياً
+# تجربة محلية وشبكة داخلية
 
-## الوضع المتاح الآن
+تعليمات HTTP وfallback القديمة ملغاة. اقرأ `OPERATOR-GUIDE-AR.md` للإعداد الكامل و`IDENTITY-DEVICES-AR.md` للتأسيس الصريح. لا توجد حسابات افتراضية، ولا تجاوز TLS.
 
-المسار الذي يمكن تشغيله فوراً هو وضع loopback للتطوير مع PostgreSQL مستقل. يشغل API على `http://127.0.0.1:5080` وواجهة React على `http://127.0.0.1:5173` وقاعدة البيانات على `127.0.0.1:55432`. هذا الوضع لا يفتح منفذاً على الشبكة ولا يفعّل HTTPS، ولذلك لا يصلح لاختبار Android عبر Wi‑Fi.
-
-من جذر المشروع:
+على Windows PowerShell5.1، بعد تجهيز أدوات وPostgreSQL18 مستقل على Loopback وحسابات DB منفصلة وأسرار وشهادة TLS خارج المستودع:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Doctor.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Setup-Local.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Local.ps1
+.\scripts\Doctor.ps1
+.\scripts\Test-ScriptSyntax.ps1
+.\scripts\Setup-Local.ps1 -MigrationService $env:GOVTASK_MIGRATION_SERVICE
+.\scripts\Build-Crypto.ps1 -BuildWeb -SkipAndroid
+.\scripts\Build-Local.ps1
+.\scripts\Start-Local.ps1 -Origin $env:GOVTASK_HTTPS_ORIGIN `
+  -SecretsFile $env:GOVTASK_API_SECRETS_FILE `
+  -CertificatePath $env:GOVTASK_TLS_PFX `
+  -RuntimeDirectory $env:GOVTASK_RUNTIME_DIRECTORY -AllowLan
+.\scripts\Test-Local.ps1 -Origin $env:GOVTASK_HTTPS_ORIGIN
 ```
 
-افتح `http://127.0.0.1:5173`. للإيقاف:
+الأصل مثل `https://<LAN-IP>:8443`، ليس عنواناً ثابتاً. شهادة PFX تحتاج SAN لهذا IP/اسم المضيف، وسلسلة CA موثوقة يثبتها المشغّل بإذن على Windows/Android التجريبي. مفتاح CA الخاص لا يدخل Git أو APK. Debug Android يسمح بثقة CA المثبتة يدوياً؛ Release يعتمد جذور النظام فقط. لا localhost لهاتف فعلي.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Stop-Local.ps1
-```
+لا يغير Start الجدار دون إذن منفصل `-AllowFirewallChange -FirewallRemoteAddress <شبكة خاصة محددة>`، ولا يعطل Antivirus أو Firewall. PostgreSQL لا يفتح للشبكة. Web وAPI من أصل HTTPS واحد؛ لا Vite/HTTP في حزمة التشغيل.
 
-لإيقاف PostgreSQL المستقل أيضًا بعد حفظ البيانات:
+للإيقاف: `Stop-Local.ps1 -RuntimeDirectory $env:GOVTASK_RUNTIME_DIRECTORY`. النسخ المشفر المحمول يعتمد age؛ اقرأ دليل التعافي، لا تستخدم DPAPI كحل مستقل لاستعادة Linux.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Stop-Local.ps1 -StopDatabase
-```
+## ما اختُبر وما لم يُختبر
 
-لا توجد حسابات أو كلمات مرور تجريبية ثابتة في المستودع. API يحمي عمليات الكتابة بالمصادقة، ويقبل المحتوى كحزم opaque فقط. عند تشغيل `Setup-Local.ps1` يستخدم API قاعدة PostgreSQL الفعلية ويكتب الحزمة المشفرة فقط، مع فحص revision وتسجيل أحداث إنشاء المهمة وتأكيد الاستلام في `core.audit_event`. عند غياب قاعدة البيانات يعود المسار إلى بيانات عرض مؤقتة.
-
-## APK
-
-بعد `Build-Local.ps1` يوجد APK debug في `artifacts/LocalLan/GovTask-debug.apk`. لا تثبته على هاتف شخصي دون تفويض. البناء الحالي لم يُختبر على محاكي أو هاتف فعلي، ولا يحتوي مسار ثقة LAN أو عنوان خادم ثابت.
-
-## النسخ والاستعادة
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Backup-Local.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Restore-Test.ps1 -BackupPath .\artifacts\LocalLan\backups\<file>.dpapi
-```
-
-النسخة تُشفّر بـ Windows DPAPI للمستخدم الحالي، والاستعادة تنشئ قاعدة `gov_task_restore_<timestamp>` مستقلة للتحقق ولا تعيد صلاحية جلسات أو مفاتيح عميل.
-
-## ما يلزم قبل LAN
-
-1. استكمال identity service وdevice binding وMFA وTLS بشهادة SAN لعنوان LAN، ثم إعداد Android Network Security Config للثقة التجريبية فقط.
-2. تنفيذ MLS/WASM في Web Worker واختبار الرسالة العربية والملف في الاتجاهين قبل فتح أي معيار A05.
+اختُبر الخادم الحقيقي على macOS عبر HTTPS وPostgreSQL18 مع اختبارات تفويض وMFA وجهاز وتخزين؛ واختُبر توافق WASM/Android على محاكي. Windows5.1 وWi-Fi وهاتف Android حقيقي **لم تختبر هنا**. الواجهات تعمل على بيانات وصفية حقيقية لكن إنشاء/فك محتوى المهمات داخل رحلة العميل ما زال محجوباً؛ ليست منظومة مكتملة أو جاهزة للإنتاج.
