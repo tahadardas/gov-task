@@ -1,0 +1,16 @@
+/* System dark mode uses only the shared government palette, with no inline styles or JS preference state. */
+@media(prefers-color-scheme:dark){
+  :root,body{background:var(--forest);color:var(--ivory)}
+  .topbar,.login-card,.priority-card,.metrics,.state{background:var(--deep);color:var(--ivory);border-color:var(--green)}
+  .page-head h1,.section-head h2,.priority-card h2,.login-card h1,.metadata dt,.metric strong{color:var(--gold)}
+  .page-head p,.muted,.metric span{color:var(--ivory)}
+  .outline,.form-grid input,.form-grid select,.form-grid textarea,.report-filters input,.report-filters select,.login-card input,.device-provision textarea,.filter select{background:var(--forest);color:var(--ivory);border-color:var(--gold)}
+  .capability,.device-provision,.calendar-days section{background:var(--charcoal);color:var(--ivory);border-color:var(--gold)}
+  .capability h2,.calendar-days h3,.task-table a,.calendar-days a,.task-name,.metric.gold strong{color:var(--gold)}
+  .task-table th{background:var(--forest);color:var(--ivory)}
+  .task-table th,.task-table td,.metric,.dashboard-metrics .metric,.record-list li,.calendar-days li{border-color:var(--green)}
+  .badge.progress{background:var(--forest);color:var(--ivory)}
+  .metric.red strong,.metric.red .metric-icon{color:var(--gold)}
+  .urgency-flag,.error{background:var(--red);color:var(--ivory);border-radius:6px;padding:4px 8px}
+  .mobile-menu,.icon-btn{color:var(--gold)}
+}
