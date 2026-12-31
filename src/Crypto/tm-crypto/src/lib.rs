@@ -10,6 +10,15 @@ mod policy;
 mod seal;
 mod state;
 
+/// Same UTF-8 JSON dispatcher as tm_call; wasm-bindgen generates the JS glue.
+/// No keys or state are retained in JavaScript by this wrapper.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = cryptoCall)]
+pub fn wasm_crypto_call(request: &str) -> String {
+    // api::call always serializes JSON, so its bytes are valid UTF-8.
+    String::from_utf8(api::call(request.as_bytes())).expect("JSON is UTF-8")
+}
+
 /// Returns a heap buffer the caller releases with `tm_free`.
 fn hand_over(data: Vec<u8>, out_len: *mut usize) -> *mut u8 {
     let boxed = data.into_boxed_slice();

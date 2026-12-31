@@ -361,6 +361,7 @@ fn attachments_round_trip_and_reject_modification() {
             let blob = std::slice::from_raw_parts(p, len).to_vec();
             tm_crypto::tm_free(p, len);
             let (key, sealed) = blob.split_at(32);
+            assert_eq!(&sealed[..4], b"TMA1", "legacy C ABI must not change format");
 
             let mut out_len = 0usize;
             let o = tm_crypto::tm_attachment_open(key.as_ptr(), sealed.as_ptr(), sealed.len(), &mut out_len);
@@ -375,4 +376,135 @@ fn attachments_round_trip_and_reject_modification() {
             assert!(tm_crypto::tm_attachment_open(key.as_ptr(), cut.as_ptr(), cut.len(), &mut out_len).is_null());
         }
     }
+}
+
+#[test]
+fn application_replay_and_envelope_relabeling_are_rejected() {
+    let a = authority();
+    let mut manager = device(&a, "manager-pc", true, true);
+    let mut phone = device(&a, "phone", false, false);
+    manager.create(CHAT);
+    let (_, welcome) = manager.commit(CHAT, &[phone.key_package()], &[]);
+    phone.join(CHAT, &welcome.unwrap());
+    let wire = manager.encrypt(CHAT, "once");
+    let mut mislabeled = phone.process_req(CHAT, &wire);
+    mislabeled["expected_aad"] = json!(B64.encode("different-message-id"));
+    fails(mislabeled, "aad_mismatch");
+    // A rejected response exposes no plaintext/state; persisted input remains usable.
+    let mut correct = phone.process_req(CHAT, &wire);
+    correct["expected_aad"] = json!(B64.encode("msg-1"));
+    let out = ok(correct);
+    phone.groups.insert(CHAT.into(), s(&out["group"]));
+    fails(phone.process_req(CHAT, &wire), "decrypt_failed");
+}
+
+#[test]
+fn epoch_commit_replay_and_future_epoch_are_rejected() {
+    let a = authority();
+    let mut manager = device(&a, "manager-pc", true, true);
+    let mut phone = device(&a, "phone", false, false);
+    manager.create(CHAT);
+    let (_, welcome) = manager.commit(CHAT, &[phone.key_package()], &[]);
+    phone.join(CHAT, &welcome.unwrap());
+    let (commit, _) = manager.commit(CHAT, &[], &[]);
+    let wire = manager.encrypt(CHAT, "new epoch");
+    fails(phone.process_req(CHAT, &wire), "decrypt_failed");
+    phone.process(CHAT, &commit);
+    fails(phone.process_req(CHAT, &commit), "decrypt_failed");
+    assert_eq!(phone.read(CHAT, &wire), "new epoch");
+}
+
+#[test]
+fn revocation_sequence_equivocation_and_unrevocation_are_rejected() {
+    let a = authority();
+    let mut manager = device(&a, "manager-pc", true, true);
+    let signed = ok(json!({"op":"authority.sign_revocations","secret":a.secret,"seq":1,"revoked":["phone"]}));
+    let applied = ok(json!({"op":"identity.revocations","key":manager.key,"identity":manager.identity,"signed":signed["signed"]}));
+    manager.identity = s(&applied["identity"]);
+    ok(json!({"op":"identity.revocations","key":manager.key,"identity":manager.identity,"signed":signed["signed"]}));
+    for seq in [1, 2] {
+        let replacement = ok(json!({"op":"authority.sign_revocations","secret":a.secret,"seq":seq,"revoked":[]}));
+        fails(json!({"op":"identity.revocations","key":manager.key,"identity":manager.identity,"signed":replacement["signed"]}), "rollback");
+    }
+}
+
+#[test]
+fn revoked_self_cannot_create_or_publish_key_packages() {
+    let a = authority();
+    let mut manager = device(&a, "manager-pc", true, true);
+    let list = ok(json!({"op":"authority.sign_revocations","secret":a.secret,"seq":1,"revoked":[manager.id]}));
+    let applied = ok(json!({"op":"identity.revocations","key":manager.key,"identity":manager.identity,"signed":list["signed"]}));
+    manager.identity = s(&applied["identity"]);
+    fails(json!({"op":"identity.key_packages","key":manager.key,"identity":manager.identity,"count":1}), "revoked_device");
+    fails(json!({"op":"group.create","key":manager.key,"identity":manager.identity,"group_id":CHAT}), "revoked_device");
+}
+
+#[test]
+fn enrollment_rejects_expired_future_and_wrong_key_credentials() {
+    let a = authority();
+    let key = B64.encode([7u8; 32]);
+    let created = ok(json!({"op":"identity.create","key":key}));
+    for (issued, expires, mls_key, error) in [
+        (0i64, 1i64, created["mls_key"].clone(), "expired_certificate"),
+        (3_999_999_999, 4_000_000_000, created["mls_key"].clone(), "invalid_certificate"),
+        (0, 4_000_000_000, json!(B64.encode([1u8; 32])), "untrusted_member"),
+    ] {
+        let cert = json!({"device_id":"d","user_id":"u","username":"u","admin":true,"managed":true,
+            "mls_key":mls_key,"auth_key":"","issued_at":issued,"expires_at":expires});
+        let cred = ok(json!({"op":"authority.sign_cert","secret":a.secret,"cert":cert}));
+        fails(json!({"op":"identity.enroll","key":key,"identity":created["identity"],"credential":cred["credential"],"authority":a.public}), error);
+    }
+}
+
+#[test]
+fn versioned_attachments_authenticate_external_context() {
+    let aad = B64.encode(r#"["task:11111111:CHAT","msg-7","file-3","report.pdf","application/pdf",7]"#);
+    let plain = B64.encode("payload");
+    let out = ok(json!({"op":"attachment.seal","data":plain,"aad":aad}));
+    assert_eq!(out["version"], 2);
+    assert_eq!(&B64.decode(s(&out["data"])).unwrap()[..4], b"TMA2");
+    let opened = ok(json!({"op":"attachment.open","key":out["key"],"data":out["data"],"aad":aad}));
+    assert_eq!(opened["data"], plain);
+    fails(json!({"op":"attachment.open","key":out["key"],"data":out["data"],"aad":B64.encode("relabeled")}), "auth_failed");
+    fails(json!({"op":"attachment.seal","data":plain,"aad":""}), "bad_aad");
+}
+
+#[test]
+fn pinned_authority_cannot_be_replaced() {
+    let a = authority();
+    let other = authority();
+    let manager = device(&a, "manager-pc", true, true);
+    let info = ok(json!({"op":"identity.info","key":manager.key,"identity":manager.identity}));
+    let cred = ok(json!({"op":"authority.sign_cert","secret":other.secret,"cert":info["cert"]}));
+    fails(json!({"op":"identity.enroll","key":manager.key,"identity":manager.identity,
+        "credential":cred["credential"],"authority":other.public}), "authority_changed");
+}
+
+#[test]
+fn welcome_key_package_is_single_use_after_persistence() {
+    let a = authority();
+    let mut manager = device(&a, "manager-pc", true, true);
+    let mut phone = device(&a, "phone", false, false);
+    manager.create(CHAT);
+    let (_, welcome) = manager.commit(CHAT, &[phone.key_package()], &[]);
+    let welcome = welcome.unwrap();
+    phone.join(CHAT, &welcome);
+    fails(json!({"op":"group.join","key":phone.key,"identity":phone.identity,"group_id":CHAT,"welcome":welcome}), "welcome_rejected");
+}
+
+#[test]
+fn authenticated_state_alone_does_not_prevent_snapshot_rollback() {
+    let a = authority();
+    let mut manager = device(&a, "manager-pc", true, true);
+    let mut phone = device(&a, "phone", false, false);
+    manager.create(CHAT);
+    let (_, welcome) = manager.commit(CHAT, &[phone.key_package()], &[]);
+    phone.join(CHAT, &welcome.unwrap());
+    let snapshot = phone.groups[CHAT].clone();
+    let wire = manager.encrypt(CHAT, "once per persisted ratchet");
+    phone.process(CHAT, &wire);
+    fails(phone.process_req(CHAT, &wire), "decrypt_failed");
+    // This is an explicit limitation, not a promise of rollback protection.
+    phone.groups.insert(CHAT.into(), snapshot);
+    assert_eq!(phone.read(CHAT, &wire), "once per persisted ratchet");
 }

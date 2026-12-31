@@ -61,13 +61,17 @@ enum Request {
     #[serde(rename = "group.encrypt")]
     GroupEncrypt { key: B, identity: B, group_id: String, group: B, plaintext: B, aad: B },
     #[serde(rename = "group.process")]
-    GroupProcess { key: B, identity: B, group_id: String, group: B, message: B },
+    GroupProcess { key: B, identity: B, group_id: String, group: B, message: B, expected_aad: Option<B> },
     #[serde(rename = "group.members")]
     GroupMembers { key: B, identity: B, group_id: String, group: B },
     #[serde(rename = "local.seal")]
     Seal { key: B, aad: String, data: B },
     #[serde(rename = "local.open")]
     Open { key: B, aad: String, data: B },
+    #[serde(rename = "attachment.seal")]
+    AttachmentSeal { data: B, aad: B },
+    #[serde(rename = "attachment.open")]
+    AttachmentOpen { key: B, data: B, aad: B, #[serde(default)] allow_legacy: bool },
 }
 
 fn load(key: &B, identity: &B) -> Result<Identity> {
@@ -115,6 +119,7 @@ fn dispatch(request: Request) -> Result<Value> {
             if cert.mls_key != b64(&id.mls_public) {
                 return Err(Error::new("untrusted_member", "certificate is for another key"));
             }
+            crate::policy::admit(&id, "", &cert)?;
             id.authority = authority.0;
             id.credential = credential.0;
             json!({ "identity": b64(&state::save_identity(&key.0, &id)?), "cert": cert })
@@ -128,8 +133,11 @@ fn dispatch(request: Request) -> Result<Value> {
         Request::ApplyRevocations { key, identity, signed } => {
             let mut id = load(&key, &identity)?;
             let list = cert::verify_revocations(&id.authority, &signed.0)?;
-            if list.seq < id.revocations.seq {
+            if list.seq < id.revocations.seq || (list.seq == id.revocations.seq && list != id.revocations) {
                 return Err(Error::new("rollback", "older revocation list"));
+            }
+            if id.revocations.revoked.iter().any(|device| !list.revoked.contains(device)) {
+                return Err(Error::new("rollback", "revocation list cannot un-revoke a device"));
             }
             id.revocations = list;
             json!({ "identity": b64(&state::save_identity(&key.0, &id)?), "seq": id.revocations.seq })
@@ -175,9 +183,14 @@ fn dispatch(request: Request) -> Result<Value> {
             json!({ "group": group_blob(&key, &out.state)?, "epoch": out.epoch,
                     "message": b64(&out.message) })
         }
-        Request::GroupProcess { key, identity, group_id, group, message } => {
+        Request::GroupProcess { key, identity, group_id, group, message, expected_aad } => {
             let (id, group) = load_pair(&key, &identity, &group_id, &group)?;
             let (group, epoch, processed) = message::process(&id, &group, &message.0)?;
+            if let (Some(expected), Processed::Application { aad, .. }) = (&expected_aad, &processed) {
+                if expected.0 != *aad {
+                    return Err(Error::new("aad_mismatch", "message envelope does not match authenticated context"));
+                }
+            }
             let mut out = match processed {
                 Processed::Application { plaintext, aad, sender } => json!({
                     "kind": "application", "plaintext": b64(&plaintext), "aad": b64(&aad), "sender": sender }),
@@ -202,6 +215,14 @@ fn dispatch(request: Request) -> Result<Value> {
         }
         Request::Open { key, aad, data } => {
             json!({ "data": b64(&seal::open(&key.0, aad.as_bytes(), &data.0)?) })
+        }
+        Request::AttachmentSeal { data, aad } => {
+            let (key, sealed) = seal::attachment_seal_v2(&data.0, &aad.0)?;
+            json!({ "key": b64(&key), "data": b64(&sealed), "version": 2 })
+        }
+        Request::AttachmentOpen { key, data, aad, allow_legacy } => {
+            let plain = seal::attachment_open_versioned(&key.0, &data.0, &aad.0, allow_legacy)?;
+            json!({ "data": b64(&plain) })
         }
     })
 }

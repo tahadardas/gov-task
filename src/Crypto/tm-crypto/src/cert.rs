@@ -35,7 +35,7 @@ struct Signed {
     s: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Revocations {
     pub seq: u64,
     pub revoked: Vec<String>,

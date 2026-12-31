@@ -91,6 +91,20 @@ public static unsafe partial class CryptoCore
         }
     }
 
+    /// <summary>TMA2: authenticates the exact agreed UTF-8 envelope context.</summary>
+    public static (byte[] Key, byte[] Sealed) SealAttachment(byte[] plaintext, byte[] aad)
+    {
+        var result = Call("attachment.seal", ("data", plaintext), ("aad", aad));
+        return (result.Bytes("key"), result.Bytes("data"));
+    }
+
+    /// <summary>Legacy TMA1 needs explicit opt-in and empty AAD; never silently downgrade.</summary>
+    public static byte[] OpenAttachment(byte[] key, byte[] sealedData, byte[] aad, bool allowLegacy = false)
+    {
+        return Call("attachment.open", ("key", key), ("data", sealedData), ("aad", aad),
+            ("allow_legacy", allowLegacy)).Bytes("data");
+    }
+
     public static byte[] OpenAttachment(byte[] key, byte[] sealedData)
     {
         if (key.Length != 32) throw new CryptoException("bad_key", "key must be 32 bytes");

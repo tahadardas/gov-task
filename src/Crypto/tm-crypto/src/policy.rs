@@ -29,8 +29,12 @@ impl From<&DeviceCert> for MemberInfo {
 }
 
 pub fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use web_time::{SystemTime, UNIX_EPOCH};
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
 }
@@ -61,6 +65,9 @@ pub fn admit(id: &Identity, group_id: &str, cert: &DeviceCert) -> Result<()> {
     }
     if cert.expires_at <= now() {
         return Err(Error::new("expired_certificate", cert.device_id.clone()));
+    }
+    if cert.issued_at > now() || cert.expires_at <= cert.issued_at {
+        return Err(Error::new("invalid_certificate", "certificate validity interval is invalid"));
     }
     if is_restricted(group_id) && !cert.managed {
         return Err(Error::new("unmanaged_device", cert.device_id.clone()));

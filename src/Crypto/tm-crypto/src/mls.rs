@@ -27,7 +27,7 @@ pub fn signer(provider: &OpenMlsRustCrypto, id: &Identity) -> Result<SignatureKe
 }
 
 fn credential(id: &Identity) -> Result<CredentialWithKey> {
-    id.cert()?;
+    policy::admit(id, "", &id.cert()?)?;
     Ok(CredentialWithKey {
         credential: BasicCredential::new(id.credential.clone()).into(),
         signature_key: id.mls_public.clone().into(),
@@ -155,6 +155,7 @@ fn parse_key_package(provider: &OpenMlsRustCrypto, bytes: &[u8]) -> Result<KeyPa
 /// pending until the server accepts it for `base_epoch`: then `merge`,
 /// otherwise `discard`.
 pub fn commit(id: &Identity, state: &GroupState, add: &[Vec<u8>], remove: &[String]) -> Result<CommitOut> {
+    policy::admit(id, &state.group_id, &id.cert()?)?;
     let mut l = load(id, state)?;
     if l.group.pending_commit().is_some() {
         return Err(Error::new("commit_pending", "resolve the previous commit first"));

@@ -15,6 +15,7 @@ pub struct Encrypted {
 /// `aad` binds the ciphertext to its envelope (message id and kind) so the
 /// server cannot relabel it.
 pub fn encrypt(id: &Identity, state: &GroupState, plaintext: &[u8], aad: &[u8]) -> Result<Encrypted> {
+    policy::admit(id, &state.group_id, &id.cert()?)?;
     let mut l = mls::load(id, state)?;
     if l.group.pending_commit().is_some() {
         return Err(Error::new("commit_pending", "resolve the pending commit first"));
@@ -87,6 +88,7 @@ pub fn process(id: &Identity, state: &GroupState, bytes: &[u8]) -> Result<(Group
         if id.revocations.revoked.contains(&cert.device_id) {
             return Err(Error::new("revoked_device", cert.device_id));
         }
+        policy::admit(id, &state.group_id, &cert)?;
         Ok(MemberInfo::from(&cert))
     };
 
@@ -165,9 +167,26 @@ fn check_commit(
     }
     if let Some(leaf) = staged.update_path_leaf_node() {
         let cert = policy::member_cert(id, leaf.credential(), leaf.signature_key().as_slice())?;
+        policy::admit(id, group_id, &cert)?;
         if cert.device_id != sender.device_id {
             return Err(Error::new("rejected_commit", "committer identity changed"));
         }
+    }
+    let mut remaining = Vec::new();
+    for member in l.members(id)? {
+        if removed.iter().any(|r| r.device_id == member.device_id) {
+            continue;
+        }
+        if (!added.is_empty() || !removed.is_empty()) && id.revocations.revoked.contains(&member.device_id) {
+            return Err(Error::new("revoked_member_present", member.device_id));
+        }
+        remaining.push(member.device_id);
+    }
+    for member in &added {
+        if remaining.contains(&member.device_id) {
+            return Err(Error::new("already_member", member.device_id.clone()));
+        }
+        remaining.push(member.device_id.clone());
     }
     Ok((added, removed))
 }
