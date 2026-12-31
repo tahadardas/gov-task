@@ -157,10 +157,13 @@ fn parse_key_package(provider: &OpenMlsRustCrypto, bytes: &[u8]) -> Result<KeyPa
 pub fn commit(id: &Identity, state: &GroupState, add: &[Vec<u8>], remove: &[String]) -> Result<CommitOut> {
     policy::admit(id, &state.group_id, &id.cert()?)?;
     let mut l = load(id, state)?;
+    let leaf = l.group.own_leaf_node().ok_or_else(|| Error::new("not_a_member", "own leaf missing"))?;
+    let own = policy::member_cert(id, leaf.credential(), leaf.signature_key().as_slice())?;
+    policy::admit(id, &state.group_id, &own)?;
     if l.group.pending_commit().is_some() {
         return Err(Error::new("commit_pending", "resolve the previous commit first"));
     }
-    if (!add.is_empty() || !remove.is_empty()) && !id.cert()?.admin {
+    if (!add.is_empty() || !remove.is_empty()) && !own.admin {
         return Err(Error::new("not_authorized", "only a manager device changes membership"));
     }
     let base_epoch = l.epoch();
@@ -222,12 +225,49 @@ pub fn commit(id: &Identity, state: &GroupState, add: &[Vec<u8>], remove: &[Stri
     })
 }
 
+/// Supported OpenMLS path update: retains signing key and stages a pure commit.
+pub fn renew_credential(id: &Identity, state: &GroupState, signed: &[u8]) -> Result<CommitOut> {
+    let mut l = load(id, state)?;
+    if l.group.pending_commit().is_some() {
+        return Err(Error::new("commit_pending", "resolve the previous commit first"));
+    }
+    if l.group.pending_proposals().next().is_some() {
+        return Err(Error::new("rejected_commit", "credential renewal cannot consume proposals"));
+    }
+    let new = crate::cert::verify_cert(&id.authority, signed)?;
+    let leaf = l.group.own_leaf_node().ok_or_else(|| Error::new("not_a_member", "own leaf missing"))?;
+    let old = policy::member_cert(id, leaf.credential(), leaf.signature_key().as_slice())?;
+    policy::renew(id, &state.group_id, &old, &new)?;
+    if new.mls_key != base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &id.mls_public) {
+        return Err(Error::new("identity_changed", "renewal cannot change the signer"));
+    }
+    let parameters = LeafNodeParameters::builder().with_credential_with_key(CredentialWithKey {
+        credential: BasicCredential::new(signed.to_vec()).into(),
+        signature_key: id.mls_public.clone().into(),
+    }).build();
+    let base_epoch = l.epoch();
+    let bundle = l.group.commit_builder().force_self_update(true)
+        .leaf_node_parameters(parameters).consume_proposal_store(false)
+        .load_psks(l.provider.storage()).map_err(lib("commit"))?
+        .build(l.provider.rand(), l.provider.crypto(), &l.signer, |_| true).map_err(lib("commit"))?
+        .stage_commit(&l.provider).map_err(lib("commit"))?;
+    let (commit, welcome, _) = bundle.into_messages();
+    if welcome.is_some() {
+        return Err(Error::new("rejected_commit", "renewal unexpectedly changed membership"));
+    }
+    let commit = commit.tls_serialize_detached().map_err(lib("encode"))?;
+    let mut next = l.save(&state.group_id)?;
+    next.pending_commit = Some(digest(&commit));
+    Ok(CommitOut { state: next, base_epoch, commit, welcome: None })
+}
+
 pub fn digest(bytes: &[u8]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     Sha256::digest(bytes).into()
 }
 
 pub fn merge(id: &Identity, state: &GroupState) -> Result<(GroupState, u64)> {
+    policy::admit(id, &state.group_id, &id.cert()?)?;
     let mut l = load(id, state)?;
     if l.group.pending_commit().is_none() {
         return Err(Error::new("no_pending_commit", "nothing to merge"));

@@ -9,6 +9,8 @@ mod mls;
 mod policy;
 mod seal;
 mod state;
+#[cfg(test)]
+mod renewal_tests;
 
 /// Same UTF-8 JSON dispatcher as tm_call; wasm-bindgen generates the JS glue.
 /// No keys or state are retained in JavaScript by this wrapper.

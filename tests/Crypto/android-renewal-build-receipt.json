@@ -1,0 +1,48 @@
+{
+  "status": "Both credential-renewal Android candidates built and verified; NOT COPIED to JNI",
+  "ndk_version": "29.0.14206865",
+  "rust_version": "1.101.0",
+  "android_api": 26,
+  "rustflags": "-C link-arg=-Wl,-z,max-page-size=16384",
+  "elf_load_alignment_bytes": 16384,
+  "temporary_path_base": "approved session temporary root: T/opencode/tm-android-r29-renewal-candidates",
+  "provenance": "provenance.json",
+  "files": {
+    "arm64-v8a": {
+      "candidate": "target/aarch64-linux-android/release/libtm_crypto.so",
+      "sha256": "b80b5274650e4e69097203d12523334917a77cfbde5548328ae4751eea84465e",
+      "build_log": "arm64-v8a-build.log",
+      "elf_report": "arm64-v8a-elf.txt"
+    },
+    "x86_64": {
+      "candidate": "target/x86_64-linux-android/release/libtm_crypto.so",
+      "sha256": "bc6807000986e2998e71bac8cdcaf2db6de9b209bbc399492e7dd8b2ae665dcf",
+      "build_log": "x86_64-build.log",
+      "elf_report": "x86_64-elf.txt"
+    }
+  },
+  "wasm": {
+    "web_glue_directory": "src/Crypto/target/wasm-bindgen-web",
+    "module_sha256": "ae8e8f388c5d4b2438642c3b5f11d6b9ee92ba56206ad8b5b3a530e92d8da031",
+    "build": "Locked release build passed; wasm-bindgen Web/Node glue generation passed",
+    "node_test": "node tests/Crypto/wasm-smoke.cjs passed including staged credential renewal and peer message after renewal"
+  },
+  "rust_tests": {"unit_passed": 13, "integration_passed": 22, "failed": 0},
+  "runtime_status": "Actual Android renewal/TMA2 instrumentation and browser interoperability not proven",
+  "installed_jni_status": "Still historical pre-renewal snapshot recorded by android-native-copy-receipt.json; no current-source/JNI equivalence claimed",
+  "source_sha256": {
+    "src/Crypto/Cargo.lock": "2b70fa1658e46ddec3f419ba6ab6036657736ce56da5c4074819268de0c43a81",
+    "src/Crypto/Cargo.toml": "3a7e096aefa5caf1119f209a264741924777fc78fd3254e44f068a879c67d52e",
+    "src/Crypto/tm-crypto/Cargo.toml": "3175b92546a8a4526c40306c2cd9e07b4c7641e98e4be30075e608127cb229cd",
+    "src/Crypto/tm-crypto/src/api.rs": "383910d02419b6238cd0755004f67d8c647d5695ee2212794666a61532215e9f",
+    "src/Crypto/tm-crypto/src/cert.rs": "34a52ae7ebb9e8d63aded6c5fc894a56da63446d0f2372d8681b7d5cd826383e",
+    "src/Crypto/tm-crypto/src/error.rs": "a3392260ef7e646592ad6c4cf47b3f95dc80d6089eaff2e4f6dc5442a1070b72",
+    "src/Crypto/tm-crypto/src/lib.rs": "b2408c93a86b0683c83cd473b683372da0b32bf3509772f64daeb705d69ef64a",
+    "src/Crypto/tm-crypto/src/message.rs": "27b07cf0188cba46280126d3b1d60795dfc9d02075ee3ed4b0185956b1288558",
+    "src/Crypto/tm-crypto/src/mls.rs": "ea1bf16b475179a0e7b1ce01b8b4890cf102853edcfceaa78f8566876f3f2a1c",
+    "src/Crypto/tm-crypto/src/policy.rs": "902aa66347488a59a45a4e53369a7a1e092b65dc1dbe367c74502fad33866dba",
+    "src/Crypto/tm-crypto/src/renewal_tests.rs": "edf24535c789bb2abe8aaca789e2e15f7f42f111be46dd7941b475c870610d9d",
+    "src/Crypto/tm-crypto/src/seal.rs": "3c505dda873361c0bcc0daecd26a513a3af642138ca260204c25d4c92fb8b14b",
+    "src/Crypto/tm-crypto/src/state.rs": "b849fdd5572efca80fbc0d57e003094ac9657231bb06d1adb12b8f345e5fa736"
+  }
+}

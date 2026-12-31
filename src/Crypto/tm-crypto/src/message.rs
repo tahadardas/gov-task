@@ -17,6 +17,8 @@ pub struct Encrypted {
 pub fn encrypt(id: &Identity, state: &GroupState, plaintext: &[u8], aad: &[u8]) -> Result<Encrypted> {
     policy::admit(id, &state.group_id, &id.cert()?)?;
     let mut l = mls::load(id, state)?;
+    let leaf = l.group.own_leaf_node().ok_or_else(|| Error::new("not_a_member", "own leaf missing"))?;
+    policy::admit(id, &state.group_id, &policy::member_cert(id, leaf.credential(), leaf.signature_key().as_slice())?)?;
     if l.group.pending_commit().is_some() {
         return Err(Error::new("commit_pending", "resolve the pending commit first"));
     }
@@ -53,6 +55,7 @@ pub enum Processed {
 pub fn process(id: &Identity, state: &GroupState, bytes: &[u8]) -> Result<(GroupState, u64, Processed)> {
     let mut l = mls::load(id, state)?;
     if state.pending_commit == Some(mls::digest(bytes)) && l.group.pending_commit().is_some() {
+        policy::admit(id, &state.group_id, &id.cert()?)?;
         l.group.merge_pending_commit(&l.provider).map_err(lib("merge"))?;
         return Ok((l.save(&state.group_id)?, l.epoch(), Processed::OwnCommit));
     }
@@ -75,7 +78,7 @@ pub fn process(id: &Identity, state: &GroupState, bytes: &[u8]) -> Result<(Group
     };
     let aad = processed.aad().to_vec();
     let credential = processed.credential().clone();
-    let sender_info = || -> Result<MemberInfo> {
+    let sender_cert = || -> Result<crate::cert::DeviceCert> {
         let index = sender_index.ok_or_else(|| Error::new("untrusted_member", "sender is not a member"))?;
         let m = l
             .group
@@ -88,30 +91,33 @@ pub fn process(id: &Identity, state: &GroupState, bytes: &[u8]) -> Result<(Group
         if id.revocations.revoked.contains(&cert.device_id) {
             return Err(Error::new("revoked_device", cert.device_id));
         }
-        policy::admit(id, &state.group_id, &cert)?;
-        Ok(MemberInfo::from(&cert))
+        Ok(cert)
     };
 
     let mut pending = state.pending_commit;
     let out = match processed.content() {
         ProcessedMessageContent::OwnPrivateMessage { .. } => Processed::OwnMessage,
         ProcessedMessageContent::OwnPendingCommit => {
+            policy::admit(id, &state.group_id, &id.cert()?)?;
             l.group.merge_pending_commit(&l.provider).map_err(lib("merge"))?;
             Processed::OwnCommit
         }
         ProcessedMessageContent::ApplicationMessage(_) => {
-            let sender = sender_info()?;
+            let cert = sender_cert()?;
+            policy::admit(id, &state.group_id, &cert)?;
+            let sender = MemberInfo::from(&cert);
             let ProcessedMessageContent::ApplicationMessage(app) = processed.into_content() else {
                 return Err(Error::new("internal", "content changed"));
             };
             Processed::Application { plaintext: app.into_bytes(), aad, sender }
         }
         ProcessedMessageContent::StagedCommitMessage(_) => {
-            let sender = sender_info()?;
+            let cert = sender_cert()?;
             let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
                 return Err(Error::new("internal", "content changed"));
             };
-            let (added, removed) = check_commit(id, &state.group_id, &l, &staged, &sender)?;
+            let (added, removed) = check_commit(id, &state.group_id, &l, &staged, &cert)?;
+            let sender = MemberInfo::from(&cert);
             let self_removed = staged.self_removed();
             // Another member's commit won this epoch: ours can never apply.
             if l.group.pending_commit().is_some() {
@@ -135,8 +141,20 @@ fn check_commit(
     group_id: &str,
     l: &mls::Loaded,
     staged: &StagedCommit,
-    sender: &MemberInfo,
+    sender: &crate::cert::DeviceCert,
 ) -> Result<(Vec<MemberInfo>, Vec<MemberInfo>)> {
+    // OpenMLS already verified the message with the OLD committed signing key.
+    // Expiry exception is narrow: no proposals at all and a valid, bound new leaf.
+    if staged.queued_proposals().next().is_none() {
+        if let Some(leaf) = staged.update_path_leaf_node() {
+            let new = policy::member_cert(id, leaf.credential(), leaf.signature_key().as_slice())?;
+            policy::renew(id, group_id, sender, &new)?;
+        } else {
+            policy::admit(id, group_id, sender)?;
+        }
+    } else {
+        policy::admit(id, group_id, sender)?;
+    }
     let allowed = staged.queued_proposals().all(|p| {
         matches!(
             p.proposal().proposal_type(),
@@ -168,9 +186,7 @@ fn check_commit(
     if let Some(leaf) = staged.update_path_leaf_node() {
         let cert = policy::member_cert(id, leaf.credential(), leaf.signature_key().as_slice())?;
         policy::admit(id, group_id, &cert)?;
-        if cert.device_id != sender.device_id {
-            return Err(Error::new("rejected_commit", "committer identity changed"));
-        }
+        policy::renew(id, group_id, sender, &cert)?;
     }
     let mut remaining = Vec::new();
     for member in l.members(id)? {

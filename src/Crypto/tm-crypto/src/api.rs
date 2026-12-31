@@ -52,6 +52,8 @@ enum Request {
     GroupCreate { key: B, identity: B, group_id: String },
     #[serde(rename = "group.commit")]
     GroupCommit { key: B, identity: B, group_id: String, group: B, add: Vec<B>, remove: Vec<String> },
+    #[serde(rename = "group.renew_credential")]
+    GroupRenewCredential { key: B, identity: B, group_id: String, group: B, credential: B },
     #[serde(rename = "group.merge")]
     GroupMerge { key: B, identity: B, group_id: String, group: B },
     #[serde(rename = "group.discard")]
@@ -120,6 +122,9 @@ fn dispatch(request: Request) -> Result<Value> {
                 return Err(Error::new("untrusted_member", "certificate is for another key"));
             }
             crate::policy::admit(&id, "", &cert)?;
+            if !id.credential.is_empty() {
+                crate::policy::renew(&id, "", &id.cert()?, &cert)?;
+            }
             id.authority = authority.0;
             id.credential = credential.0;
             json!({ "identity": b64(&state::save_identity(&key.0, &id)?), "cert": cert })
@@ -164,6 +169,15 @@ fn dispatch(request: Request) -> Result<Value> {
             let (id, group) = load_pair(&key, &identity, &group_id, &group)?;
             let (group, epoch) = mls::merge(&id, &group)?;
             json!({ "group": group_blob(&key, &group)?, "epoch": epoch })
+        }
+        Request::GroupRenewCredential { key, identity, group_id, group, credential } => {
+            let (mut id, group) = load_pair(&key, &identity, &group_id, &group)?;
+            let out = mls::renew_credential(&id, &group, &credential.0)?;
+            crate::policy::renew(&id, &group_id, &id.cert()?, &cert::verify_cert(&id.authority, &credential.0)?)?;
+            id.credential = credential.0;
+            json!({ "identity": b64(&state::save_identity(&key.0, &id)?),
+                "group": group_blob(&key, &out.state)?, "base_epoch": out.base_epoch,
+                "commit": b64(&out.commit), "welcome": null })
         }
         Request::GroupDiscard { key, identity, group_id, group } => {
             let (id, group) = load_pair(&key, &identity, &group_id, &group)?;

@@ -1,0 +1,55 @@
+{
+  "copied_utc": "2026-12-31T11:01:57.161468+00:00",
+  "authorization": "Parent-authorized coordinated JNI replacement after explicit user approval for local NDK installation/build/testing only",
+  "copy_status": "Both files individually atomically replaced and final SHA-256 verified",
+  "source_snapshot_status": "Historical pre-renewal snapshot; later group.renew_credential source changes supersede this source snapshot. These copied JNI files do not implement credential renewal.",
+  "ndk_version": "29.0.14206865",
+  "rust_version": "1.101.0",
+  "android_api": 26,
+  "rustflags": "-C link-arg=-Wl,-z,max-page-size=16384",
+  "elf_load_alignment_bytes": 16384,
+  "dynamic_dependencies": ["libc.so", "libdl.so"],
+  "exports": ["tm_call", "tm_free", "tm_attachment_seal", "tm_attachment_open"],
+  "runtime_status": "NOT TESTED: actual Android instrumentation, TMA2 behavior and browser interoperability remain pending",
+  "temporary_path_base": "approved session temporary root: T/opencode",
+  "build_provenance": "tm-android-r29-candidates/provenance.json",
+  "copy_provenance": "tm-android-r29-candidates/coordinated-copy-receipt.json",
+  "ndk_archive": {
+    "url": "https://dl.google.com/android/repository/android-ndk-r29-darwin.zip",
+    "published_checksum_source": "https://dl.google.com/android/repository/repository2-3.xml",
+    "published_sha1": "03d29fbb57e3c05a7d53597dd011d856c1456a4f",
+    "actual_sha1": "03d29fbb57e3c05a7d53597dd011d856c1456a4f",
+    "locally_measured_sha256": "ce5e4b100ec5fe5be4eb3edcb2c02528824ff9cda3860f5304619be6c3da34d3",
+    "verification_model": "Authenticated Google HTTPS and published SHA-1 bootstrap; locally measured SHA-256 pin, not officially published"
+  },
+  "files": {
+    "arm64-v8a": {
+      "destination": "src/Android/app/src/main/jniLibs/arm64-v8a/libtm_crypto.so",
+      "candidate": "tm-android-r29-candidates/target/aarch64-linux-android/release/libtm_crypto.so",
+      "sha256": "8f5ed5b0fb94c85deb49380e22e8a9f3cc0fd5ddb1d0532cfb5fb7ac4d0b503d",
+      "previous_sha256": "a2b082ea259a49a8420ee4ab9e3257024a9d8b7a66b265cd3d81d9b4e193ed59",
+      "preserved_backup": "tm-android-before-r29/arm64-v8a/libtm_crypto.so"
+    },
+    "x86_64": {
+      "destination": "src/Android/app/src/main/jniLibs/x86_64/libtm_crypto.so",
+      "candidate": "tm-android-r29-candidates/target/x86_64-linux-android/release/libtm_crypto.so",
+      "sha256": "47b13cb8b1c9f30cbcb2fb02b70a53d92bf9138790be3d754a1a5ddd6c149249",
+      "previous_sha256": "1f69afa75651a556442cfe678a1cf52e4c666b9d7d3104dd2df97b650c768fe4",
+      "preserved_backup": "tm-android-before-r29/x86_64/libtm_crypto.so"
+    }
+  },
+  "source_sha256": {
+    "src/Crypto/Cargo.lock": "2b70fa1658e46ddec3f419ba6ab6036657736ce56da5c4074819268de0c43a81",
+    "src/Crypto/Cargo.toml": "3a7e096aefa5caf1119f209a264741924777fc78fd3254e44f068a879c67d52e",
+    "src/Crypto/tm-crypto/Cargo.toml": "3175b92546a8a4526c40306c2cd9e07b4c7641e98e4be30075e608127cb229cd",
+    "src/Crypto/tm-crypto/src/api.rs": "cf7c83966d1346cf9c20aad3ddc1260e64e66da5b83e24889286994be2b0e67d",
+    "src/Crypto/tm-crypto/src/cert.rs": "34a52ae7ebb9e8d63aded6c5fc894a56da63446d0f2372d8681b7d5cd826383e",
+    "src/Crypto/tm-crypto/src/error.rs": "a3392260ef7e646592ad6c4cf47b3f95dc80d6089eaff2e4f6dc5442a1070b72",
+    "src/Crypto/tm-crypto/src/lib.rs": "a6ad36d2c98dd70d839747f3236222a3a66aed4eb51ca08076999ddbf7ff7b11",
+    "src/Crypto/tm-crypto/src/message.rs": "d6b6cb078497b1b073cc357b092a093221fcbeb50037aa45f75db6c9e0059f39",
+    "src/Crypto/tm-crypto/src/mls.rs": "2e1fa586deeeec1cb3d71aaa6f6974a4752a4b08461d81c7c6054c9090af42fa",
+    "src/Crypto/tm-crypto/src/policy.rs": "e3dc52a4c6e3daa2b8641a3fd60a9bd8f980a979dd41d56817073578722c62c7",
+    "src/Crypto/tm-crypto/src/seal.rs": "3c505dda873361c0bcc0daecd26a513a3af642138ca260204c25d4c92fb8b14b",
+    "src/Crypto/tm-crypto/src/state.rs": "b849fdd5572efca80fbc0d57e003094ac9657231bb06d1adb12b8f345e5fa736"
+  }
+}

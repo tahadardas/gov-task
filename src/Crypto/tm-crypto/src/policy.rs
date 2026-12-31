@@ -74,3 +74,21 @@ pub fn admit(id: &Identity, group_id: &str, cert: &DeviceCert) -> Result<()> {
     }
     Ok(())
 }
+
+/// Only an authenticated, pure path self-update may recover an expired leaf.
+/// Root signatures/key binding are verified by member_cert before this check.
+pub fn renew(id: &Identity, group_id: &str, old: &DeviceCert, new: &DeviceCert) -> Result<()> {
+    if old.device_id != new.device_id || old.user_id != new.user_id || old.mls_key != new.mls_key {
+        return Err(Error::new("identity_changed", "renewal must retain device, user and MLS signing key"));
+    }
+    if id.revocations.revoked.contains(&old.device_id) {
+        return Err(Error::new("revoked_device", old.device_id.clone()));
+    }
+    if old.issued_at > now() || old.expires_at <= old.issued_at {
+        return Err(Error::new("invalid_certificate", "old certificate validity interval is invalid"));
+    }
+    if is_restricted(group_id) && !old.managed {
+        return Err(Error::new("unmanaged_device", old.device_id.clone()));
+    }
+    admit(id, group_id, new)
+}
