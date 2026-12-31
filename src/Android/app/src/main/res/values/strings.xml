@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">منظومة المهمات</string>
+    <string name="tab_home">الرئيسية</string>
+    <string name="tab_tasks">مهماتي</string>
+    <string name="tab_calendar">التقويم</string>
+    <string name="tab_messages">المحادثات</string>
+    <string name="tab_account">الحساب</string>
+    <string name="sign_in">تسجيل الدخول</string>
+    <string name="session_locked">الجلسة مقفلة</string>
+    <string name="unlock">فتح القفل</string>
+    <string name="use_device_credential">استخدام رمز الجهاز</string>
+    <string name="refresh">تحديث</string>
+    <string name="load_more">تحميل المزيد</string>
+</resources>
