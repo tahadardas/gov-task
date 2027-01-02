@@ -34,10 +34,12 @@ export function CryptoSetupPage() {
   if (error || !engine) return <ErrorState error={error ?? new Error("Secure worker unavailable")} retry={() => window.location.reload()} />;
   const pinned = Boolean(status?.pinnedPublicKey); const requested = Boolean(status?.mlsPublicKey); const enrolled = Boolean(status?.enrolled); const packages = status?.keyPackagesPublished ?? 0;
   const ready = enrolled && packages >= 5;
+  const needsRootDevice = session?.role === "principal" && !status?.primaryFingerprint && requests.some(request => Boolean(request.credential));
   const pendingRequests = requests.filter(request => !request.credential); const approved = requests.filter(request => request.credential);
   return <>
     <div className="page-head"><div><h1>هوية التشفير</h1><p>تُجهّز هوية هذا الجهاز تلقائياً بعد تسجيل الدخول واعتماد المسؤول. المفاتيح الخاصة لا تغادر الجهاز.</p></div><div className="page-actions"><button className="btn btn-secondary" onClick={() => void refresh()}><RefreshCw size={16} aria-hidden="true" />تحديث</button></div></div>
     <div className={`alert ${ready ? "alert-success" : "alert-warning"}`} role="status"><ShieldCheck size={18} aria-hidden="true" /><span>{ready ? `هذا الجهاز جاهز للتشفير الطرفي${status?.credentialExpiresAt ? ` · الشهادة صالحة حتى ${formatDate(new Date(status.credentialExpiresAt * 1000))}` : ""}.` : "هذا الجهاز لم يكمل إعداد التشفير بعد؛ لن يتمكن من قراءة المهمات أو المحادثات المشفرة."}</span></div>
+    {needsRootDevice && <div className="alert alert-warning" role="alert"><ShieldCheck size={18} aria-hidden="true" /><span>هذا جهاز رئيسي إضافي وليس جهاز جذر الثقة. افتح الجهاز الرئيسي الذي أنشأ الجذر لاعتماد هذا الجهاز تلقائياً، أو استعد النسخة الاحتياطية المشفرة للجذر من الإعدادات.</span></div>}
     <section className="card">
       <ol className="setup-steps">
         <Step index={1} title="جذر الثقة للجهة" done={pinned} active={!pinned}>
@@ -59,7 +61,7 @@ export function CryptoSetupPage() {
         </Step>
         <Step index={3} title="الشهادة وحزم المفاتيح" done={ready} active={requested && !ready}>
           <p className="subtle">بعد اعتماد المسؤول بنقرة واحدة، يجلب هذا الجهاز الشهادة الموقعة وينشر حزم المفاتيح تلقائياً.</p>
-          {!ready && <span><button className="btn btn-primary" disabled={mutation.pending || !pinned} aria-busy={mutation.pending} onClick={() => void mutation.run(async () => { await engine.enroll(); await refresh(); })}>تحديث التسجيل الآن</button></span>}
+          {!ready && <span><button className="btn btn-primary" disabled={mutation.pending || !pinned} aria-busy={mutation.pending} onClick={() => void mutation.run(async () => { await engine.bootstrap(); await refresh(); })}>تحديث التسجيل الآن</button></span>}
           {enrolled && <p>الحزم المنشورة: <strong className="num">{packages}</strong></p>}
         </Step>
       </ol>

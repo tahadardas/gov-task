@@ -47,6 +47,15 @@ export class EncryptedEngine {
     const status = await this.worker.operational<CryptoStatus>({ op: "identity.enroll", credential: value.credential, publicKey: value.publicKey, signedRevocations: typeof value.signedRevocations === "string" ? value.signedRevocations : null, revocationSequence: Number(value.revocationSequence), authPublicKey: device.publicKeySpki });
     return this.publishKeyPackages();
   }
+  private async approveOwnIdentityAutomatically() {
+    await this.authorizeScope();
+    if (this.session.role !== "principal") throw new Error("Only the primary administrator can approve the first encryption identity");
+    const current = (await this.requests()).find(row => row.deviceId === this.session.deviceId);
+    if (!current) throw new Error("The primary device has not published an encryption request yet");
+    if (current.credential) return;
+    const expected = await this.worker.operational<{ code: string }>({ op: "enrollment.code", mlsPublicKey: current.mlsPublicKey, authPublicKey: current.authPublicKey });
+    await this.approve(current, expected.code);
+  }
   /**
    * Completes local onboarding whenever the account is already trusted and the
    * server has supplied the immutable organisation root/certificate. Only the
@@ -78,7 +87,14 @@ export class EncryptedEngine {
     }
     if (!status.pinnedPublicKey || !root.publicKey || status.pinnedPublicKey !== root.publicKey) return status;
     if (!status.mlsPublicKey) status = await this.publishIdentity();
-    const identity = await this.api.request("/api/v1/auth/crypto/identity");
+    let identity = await this.api.request("/api/v1/auth/crypto/identity");
+    // The first principal device owns the authority key and can safely issue
+    // its own certificate. This removes the impossible bootstrap loop where
+    // the only administrator waits for another administrator to approve it.
+    if ((!isRecord(identity) || typeof identity.credential !== "string") && this.session.role === "principal") {
+      await this.approveOwnIdentityAutomatically();
+      identity = await this.api.request("/api/v1/auth/crypto/identity");
+    }
     if (!isRecord(identity) || typeof identity.credential !== "string") return status;
     if (!status.enrolled) status = await this.enroll();
     else if (status.keyPackagesPublished < 5) status = await this.publishKeyPackages();
