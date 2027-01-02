@@ -1,5 +1,7 @@
 # دليل المشغّل — تشغيل آمن مشروط
 
+> **الحالة الحالية (2027-01-02):** الخادم والويب وAndroid (debug) تعمل محلياً على macOS وPostgreSQL 18 بيانات اصطناعية. **السكربتات (`.ps1`) وPowerShell 5.1 لم تُختبر** وتحتاج جهاز Windows يملكه شخص مسؤول. لم يُنشر أي شيء خارجياً، ولا يوجد توقيع إصدار ولا اعتماد إنتاج. التفاصيل في `KNOWN-ISSUES-AR.md`.
+
 هذا الدليل يصف السكربتات المُحدّثة، ويحل محل تعليمات HTTP/DPAPI القديمة للتشغيل والاسترداد. لا يثبت اكتمال المصادقة أو E2EE أو قبول Android، ولا يجيز نشر الإنتاج. لم تُنشأ حسابات أو كلمات مرور أو مفاتيح إنتاج في هذه المهمة.
 
 ## قبل أي تشغيل
@@ -123,10 +125,11 @@ SQL quarantine017 يوقف pending Outbox deliveries أيضاً بـnext_attempt
 
 يقرأ الاختبار helper prelude ولا يعدل tests/clients أو acceptance DBs، ويستخدم private copies للserver/WASM؛ لا whole source build أثناء agents. parent commit2613c33 محفوظ: API/nginx units فقط وnon-root/logging-off/JSON template/PS5-safe process handling. apksigner SDK37/version0.9 متاح الآن (الملاحظة القديمة عن عدم توفره تاريخية)، لكن immutable unsigned baseline مع checksum غير متاح تحت artifacts؛ لن نقرأ ongoing Android build outputs أو ندّعي signing test/production signing. Windows5 runtime وسيناريو client recovery تبقى غير مختبرة.
 
-## حدود التحقق في هذه المهمة
+## حدود التحقق (محدّثة 2027-01-02)
 
-توفرت .NET 10.0.405 وPostgreSQL 18.7 وage v1.4.0. ثُبّت PowerShell v7.7.1 محمولاً في مجلد TMP المعتمد، من release GitHub الرسمي مع مطابقة SHA256 لملف hashes.sha256 الرسمي، دون sudo/cask. نجح parser للسكربتات الـ11 ونجحت Backup/Restore وSetup فعلياً على بيانات اصطناعية معزولة؛ التفاصيل والقياسات في دليل التعافي.
+- **مُختبر محلياً على macOS:** الخادم (اختبارات التكامل والتوافق)، والويب (118 اختباراً)، وAndroid debug (21 اختبار وحدة وتشغيل على المحاكي)، وتشفير MLS بين المتصفح والهاتف، والنسخ المشفر اليدوي (pg_dump → age → pg_restore بنفس عدد الجداول).
+- **مؤجل لجهاز Windows:** كل سكربتات `scripts/*.ps1`، وPowerShell 5.1، وخطوة `Test-Recovery.mjs` عبر PowerShell، وإعداد HTTPS للشبكة الداخلية. لا تُعد نتائج PowerShell 7 على macOS دليلاً.
+- **غير مُختبر:** Ubuntu وnginx وsystemd، والهاتف الحقيقي عبر Wi-Fi، والتوقيع والتحقق الخارجيان.
+- **لم يُصدر:** لا APK موقّع ولا حزمة إصدار؛ `release/evidence-2027-01-02/` أدلة فقط.
 
-نجح Build-Crypto -SkipAndroid -BuildWeb بـrustup1.101.0 الرسمي وwasm-bindgen0.2.132 خلال61.427 ثانية، ونجح رفض NDK المفقود دون تغيير JNI. آخر frontend run:6 ملفات و73 اختباراً ناجحاً. Build-Local -SkipAndroid النهائي إلى artifacts/OperatorBuild-Final-3719d4d045 نجح ويضم crypto:assets/WASM/glue/NotoSansArabic في API/wwwroot؛ تطابقت hashes لملفات dist العشرة، ومعها scripts/deploy والأدلة والمigrations المكتشفة001–012. Microsoft.OpenApi الفعلي2.7.5 وDLL يطابق مكتبة NuGet2.7.5؛ declared minimum2.0.0 ليس resolved package. Fresh Setup وBackup/Restore الحقيقي الأقل امتيازاً نجحا حتى012 على الجداول22 بلا admin override، مع audit metadata-only وactor reset؛ التفاصيل بدليل التعافي.
-
-لم يُبنَ APK release أو JNI فعلي بسبب غياب NDK، ولم يبدأ API production من الحزمة أو يُنفذ توقيع/نشر. لا تثبت هذه النتائج Windows PowerShell5.1 runtime أو E2EE/قبول الإنتاج. nginx/systemd غير متوفرين ولم تُفحص القوالب بأدواتهما. أفاد parent بأن SBOM يضم535 مكوّناً ومراجعة التراخيص ما زالت pending؛ هذه بوابة إصدار وليست موافقة نشر من نجاح البناء.
+أقسام "نتائج المرحلة الجديدة" و"آخر متابعة A14" أعلاه تاريخية من مراحل سابقة؛ الاعتماد على الحالة الموضحة في هذا القسم.
