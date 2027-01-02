@@ -148,6 +148,16 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
         }
         save(b, s, check) // Includes updated identity and all package private state before publishing.
         if (field(s, "certified") == "true") {
+            check(); val available = api.getObject("/crypto/key-packages/available", token)["available"]!!.jsonPrimitive.long
+            if (available < 3) {
+                val fresh = native(s, "identity.key_packages", "count" to 5)
+                s["identity"] = fresh.getValue("identity")
+                s["packages"] = JsonArray(array(s, "packages") + fresh["key_packages"]!!.jsonArray.map { pkg -> buildJsonObject {
+                    put("id", UUID.randomUUID().toString()); put("package", pkg)
+                    put("expiresAt", Instant.ofEpochSecond(minOf(field(s, "certExpires")!!.toLong(), Instant.now().epochSecond + 6 * 86400L)).toString()); put("published", false)
+                } })
+                save(b, s, check)
+            }
             val packages = array(s, "packages").toMutableList()
             for (i in packages.indices) {
                 val p = packages[i].jsonObject

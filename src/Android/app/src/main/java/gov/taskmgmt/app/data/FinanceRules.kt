@@ -10,7 +10,7 @@ object FinanceRules {
         return amount.toPlainString()
     }
     fun currency(value: String): String = value.uppercase().also { require(it in setOf("USD", "EUR", "SYP")) { "Use a currency supported by both clients (USD/EUR/SYP)." } }
-    fun totals(rows: List<ExpenseView>): Map<String, BigDecimal> = rows.filter { it.amount != null && it.currency != null && it.state != "cancelled" }
+    fun totals(rows: List<ExpenseView>, states: Set<String>): Map<String, BigDecimal> = rows.filter { it.amount != null && it.currency != null && it.state in states }
         .groupBy { it.currency!! }.mapValues { (_, items) -> items.fold(BigDecimal.ZERO) { total, item -> total + BigDecimal(item.amount!!) } }
     fun decision(row: ExpenseView, actor: String, state: String) {
         require(state in setOf("submitted", "approved", "rejected", "paid", "cancelled"))

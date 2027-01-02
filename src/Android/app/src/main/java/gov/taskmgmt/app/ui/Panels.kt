@@ -127,7 +127,8 @@ internal fun FinancePanel(state: AppState, model: TaskViewModel, chooseDocument:
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("المالية — عضوية وقراءة/كتابة/اعتماد مستقلة", style = MaterialTheme.typography.titleMedium)
         Text("المبالغ تستخدم أعداداً عشرية دقيقة، بلا تحويل أو جمع بين العملات. الإجماليات تخص المصاريف المحملة والمفكوكة فقط.")
-        FinanceRules.totals(state.expenses).forEach { (code, total) -> Text("$code: ${total.toPlainString()}") }
+        FinanceRules.totals(state.expenses, setOf("approved")).forEach { (code, total) -> Text("معتمد · $code: ${total.toPlainString()}") }
+        FinanceRules.totals(state.expenses, setOf("draft", "submitted")).forEach { (code, total) -> Text("بانتظار الاعتماد · $code: ${total.toPlainString()}") }
         state.expenses.forEach { expense -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
             Text("${expense.id} • ${expense.state} • المراجعة ${expense.revision}")
             Text(if (expense.amount != null) "${expense.amount} ${expense.currency}\n${expense.description}" else "التفاصيل المشفرة غير متاحة لهذا الترحيب/العصر؛ لا يمكن اعتمادها دون تحقق.")
