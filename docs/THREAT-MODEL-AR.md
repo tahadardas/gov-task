@@ -41,3 +41,15 @@ E2EE عقد يجب إثباته باختبارات العميل، لا استن�
 نجحت20 checks بأدوات اختبار خارج repo، وSQL quarantine017/old-absent-table. Windows5.1/trust/ACL وminisign/apksigner/nginx/systemd غير مجرّبة هنا؛ no final package build أثناء عمل agents. مراجعة licenses/SBOM/security المستقلة لا تسقط بنجاح الأدوات.
 
 متابعة020: Full encrypted backup/restore على32 جدولاً بLogin ONLYrt_backup، real current certified devices/MLS/finance/TMA2، وسلسلة audit الأصلية مع metadata-only recovery additions. Runtime Production restored اجتاز guard، وJWT موقعة بالمفتاح الجديد مع session القديم401؛ channels/refresh/MFA/recovery/leases لا تعود حية، ولا duplicate deliveries عبرrestartين. لا يثبت ذلك client/root-custody recovery: كل أجهزة snapshot ملغاة و020 governance لا يسمح auto principal repair. يبقى إعادة تسجيل/MLS state وWeb/Android recovery مستقلاً وغير مقاس، ولا تتحول ready200 إلى user availability. parent non-root/logging-off baseline محفوظ؛ apksigner0.9 متاح لكن immutable APK signing test لم ينفذ لغياب نسخة/checksum خارج active outputs.
+
+## مراجعة التغييرات الأمنية لـ 2027-01-02
+
+هذه مراجعة داخلية أجراها المطوّر، وليست مراجعة مستقلة. لم تُوقَّع من طرف ثالث.
+
+- **نقطة جديدة `GET /api/v1/crypto/key-packages/available`:** تتطلب مصادقة فقط، كما في نقطة الرفع `POST /api/v1/crypto/key-packages`، وتعدّ حزم الجهاز الحالي فقط (`device_id = auth.device_id()`) مع سياسة RLS `key_package_self`. لا تكشف أعداد أجهزة أخرى ولا محتوى الحزم. اختُبرت: موظف يحصل على 200 بعد التصحيح، والعدّ يتطابق مع قاعدة البيانات.
+- **تجديد حزم المفاتيح على الهاتف:** الحزم مفاتيح عامة مُوقَّعة ذات استخدام واحد؛ الخادم يفرض الاستهلاك عبر `consumed_at` ومعرّف تكرار (`idempotencyKey`). التجديد لا يمنح صلاحية إضافية؛ يضيف حزماً جديدة من الجهاز نفسه وبنفس الهوية المعتمدة.
+- **إصلاح الكتلة الفارغة في `e2ee/runtime.ts`:** الآن يعيّن `verifiedMembers = null` عند فشل التحقق، فيبقى الأعضاء «غير متحققين» ولا يُعدّ أي عضو موثوقاً.
+- **تحديث القوائم عند فتح الرئيسية/المهمات:** لا يُرسل أي طلب إضافي غير الطلبات الموجودة (`/tasks`، `/dashboard`)، ولا يُكشف شيء جديد.
+- **الإجماليات المنفصلة على Android:** تحسب بالحالة فقط (`approved` مقابل `draft/submitted`) ولا تُرسل أي بيانات للخادم.
+
+**ما لم يُراجع:** تهديدات الجهاز المسروق، والتحقق من سلسلة الشهادات في بيئة إنتاج، والمراجعة المستقلة للكود. كل ذلك مفتوح.
