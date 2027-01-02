@@ -28,6 +28,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.DisposableEffect
 import gov.taskmgmt.app.core.designsystem.*
 import gov.taskmgmt.app.data.ChannelMessage
 import gov.taskmgmt.app.ui.BrandBar
@@ -112,6 +118,32 @@ fun ChatScreen(state: AppState, model: TaskViewModel, chooseDocument: () -> Unit
         // Read the live state: the composable's parameter is a snapshot from when this effect started.
         while (true) { delay(8_000); if (!model.state.value.busy) model.loadChannel() }
     }
+    // Voice notes: capture stays in memory; cancelling, leaving the screen or locking the app discards it.
+    val recorder = remember(task.id) { gov.taskmgmt.app.core.audio.VoiceRecorder() }
+    val voiceScope = rememberCoroutineScope()
+    var recording by remember(task.id) { mutableStateOf(false) }
+    var elapsed by remember(task.id) { mutableIntStateOf(0) }
+    var voiceError by remember(task.id) { mutableStateOf<String?>(null) }
+    DisposableEffect(task.id) { onDispose { recorder.abandon() } }
+    fun beginVoice() {
+        voiceError = null
+        if (recorder.start(voiceScope)) { recording = true; elapsed = 0 } else voiceError = "الميكروفون غير متاح على هذا الجهاز."
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginVoice() else voiceError = "لم يُمنح إذن الميكروفون؛ لن يُسجل أي صوت."
+    }
+    fun finishVoice() {
+        voiceScope.launch {
+            val wav = recorder.stop(); recording = false
+            if (wav != null) model.sendVoice(wav) else voiceError = "التسجيل قصير جداً."
+        }
+    }
+    LaunchedEffect(recording) {
+        while (recording) {
+            delay(250); elapsed = recorder.elapsedSeconds
+            if (elapsed >= gov.taskmgmt.app.core.audio.VoiceRecorder.MAX_SECONDS) finishVoice()
+        }
+    }
     val pinned = messages.lastOrNull { it.pinned }
     Scaffold(containerColor = c.background,
         topBar = { Column { BrandBar(state.busy, state.titles[task.id] ?: task.publicReference) { model.select(null) }
@@ -130,11 +162,21 @@ fun ChatScreen(state: AppState, model: TaskViewModel, chooseDocument: () -> Unit
                     Text((if (editing != null) "تعديل: " else "رد على: ") + target.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = "" } }) { Icon(Icons.Outlined.Close, contentDescription = "إلغاء") }
                 } }
-                Row(verticalAlignment = Alignment.Bottom) {
+                voiceError?.let { Banner(it, "warning") }
+                if (recording) Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { voiceScope.launch { recorder.abandon(); recording = false } }) { Icon(Icons.Outlined.Delete, contentDescription = "إلغاء التسجيل", tint = c.danger) }
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(c.danger)); Spacer(Modifier.width(Spacing.sm))
+                    Text("تسجيل ${elapsed / 60}:${(elapsed % 60).toString().padStart(2, '0')} / 1:00", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    FilledIconButton(onClick = { finishVoice() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Send, contentDescription = "إيقاف وإرسال الرسالة الصوتية") }
+                } else Row(verticalAlignment = Alignment.Bottom) {
                     IconButton(onClick = chooseDocument, enabled = !state.busy && editing == null) { Icon(Icons.Outlined.AttachFile, contentDescription = "إرفاق صورة أو مستند") }
                     OutlinedTextField(text, { text = it }, placeholder = { Text("اكتب رسالة…") }, modifier = Modifier.weight(1f), maxLines = 5, shape = RoundedCornerShape(22.dp))
                     Spacer(Modifier.width(6.dp))
-                    FilledIconButton(onClick = {
+                    if (text.isBlank() && editing == null && replyTo == null) FilledIconButton(onClick = {
+                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (granted) beginVoice() else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }, enabled = !state.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Mic, contentDescription = "تسجيل رسالة صوتية") }
+                    else FilledIconButton(onClick = {
                         val body = text.trim(); if (body.isEmpty()) return@FilledIconButton
                         val target = editing
                         if (target != null) { if (body != target.text) model.chatEvent("chat.edit", target.id, body); editing = null }

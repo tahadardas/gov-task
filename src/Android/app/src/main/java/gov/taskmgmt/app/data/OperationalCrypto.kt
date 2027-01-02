@@ -911,11 +911,17 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
         }
         s["expenseMetadata:$task"] = rows; save(b, s, check); result
     }
-    suspend fun queueFile(task: String, channel: String, uri: android.net.Uri, description: String, expenseId: String? = null): String = work { b, s, check ->
-        requireReady(s); MessageContext.group(task, channel); require(channel in setOf("CHAT", "FINANCE")) { "WORK file payloads are not in the shared peer schema." }; require(description.length <= 16000)
-        if (expenseId != null) { UUID.fromString(expenseId); require(channel == "FINANCE") }
+    suspend fun queueFile(task: String, channel: String, uri: android.net.Uri, description: String, expenseId: String? = null): String {
         val storage = files ?: error("Private file store unavailable.")
         val (name, plain) = storage.read(uri)
+        return queueBytes(task, channel, name, plain, description, expenseId)
+    }
+    /** Seals in-memory content (file import or a recorded voice note) and queues it in the durable outbox. [plain] is wiped. */
+    suspend fun queueBytes(task: String, channel: String, name: String, plain: ByteArray, description: String, expenseId: String? = null): String = work { b, s, check ->
+        requireReady(s); MessageContext.group(task, channel); require(channel in setOf("CHAT", "FINANCE")) { "WORK file payloads are not in the shared peer schema." }; require(description.length <= 16000)
+        require(name.isNotBlank() && name.toByteArray().size <= 512)
+        if (expenseId != null) { UUID.fromString(expenseId); require(channel == "FINANCE") }
+        val storage = files ?: error("Private file store unavailable.")
         val fileId = UUID.randomUUID().toString(); val messageId = UUID.randomUUID().toString()
         try {
             val mime = storage.mime(plain)

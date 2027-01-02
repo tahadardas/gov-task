@@ -135,6 +135,7 @@ class TaskRepository(private val store: SessionStore) {
     suspend fun queueObstacle(task: String, text: String, severity: Int, followUp: String?, row: ObstacleView? = null) = crypto.queueObstacle(task, text, severity, followUp, row)
     suspend fun obstacles(task: String) = active().let { crypto.obstacles(it.token, task) }
     suspend fun queueFile(task: String, channel: String, uri: android.net.Uri, description: String, expenseId: String? = null) = crypto.queueFile(task, channel, uri, description, expenseId)
+    suspend fun queueVoice(task: String, wav: ByteArray) = crypto.queueBytes(task, "CHAT", "voice-${java.util.UUID.randomUUID()}.wav", wav, "رسالة صوتية")
     suspend fun openFile(task: String, channel: String, messageId: String) = active().let { crypto.openFile(it.token, task, channel, messageId) }
     suspend fun task(id: String) = active().let {
         java.util.UUID.fromString(id)

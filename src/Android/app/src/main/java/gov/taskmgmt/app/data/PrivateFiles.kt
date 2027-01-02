@@ -45,7 +45,10 @@ class PrivateFiles(private val context: Context) {
                 "image/webp"
             }
             starts("%PDF-".toByteArray()) -> "application/pdf"
-            else -> error("Only validated PNG/JPEG/static WebP and PDF documents are supported.")
+            // Only the exact PCM layout this app records: RIFF/WAVE, fmt=PCM, mono, 16-bit.
+            bytes.size >= 44 && bytes.copyOfRange(0, 4).toString(Charsets.US_ASCII) == "RIFF" && bytes.copyOfRange(8, 16).toString(Charsets.US_ASCII) == "WAVEfmt " &&
+                bytes[20].toInt() == 1 && bytes[21].toInt() == 0 && bytes[22].toInt() == 1 && bytes[23].toInt() == 0 && bytes[34].toInt() == 16 && bytes[35].toInt() == 0 -> "audio/wav"
+            else -> error("Only validated PNG/JPEG/static WebP, PDF and PCM WAV files are supported.")
         }
         if (mime.startsWith("image/")) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

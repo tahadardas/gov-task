@@ -108,6 +108,15 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
     fun tab(tab: AppTab) { if (!mutable.value.locked) mutable.update { it.copy(tab = tab, selectedTask = null) } }
     fun select(task: TaskItem?) { if (!mutable.value.locked) mutable.update { it.copy(selectedTask = task, messages = emptyList(), expenses = emptyList(), obstacles = emptyList(), pendingPacket = null, financeCanWrite = false, preview = null, invoiceExpenseId = null, channel = "WORK") } }
     fun invoice(expenseId: String?) { if (!mutable.value.locked) mutable.update { it.copy(invoiceExpenseId = expenseId) } }
+    /** Sends a recorded voice note through the same sealed attachment path as files. The WAV bytes are wiped afterwards. */
+    fun sendVoice(wav: ByteArray) = runOperation {
+        try {
+            val task = mutable.value.selectedTask ?: return@runOperation
+            require(mutable.value.channel == "CHAT") { "Voice notes are sent in the chat channel only." }
+            repository.queueVoice(task.id, wav.copyOf())
+            mutable.update { it.copy(messages = repository.channel(task.id, "CHAT")) }
+        } finally { wav.fill(0) }
+    }
     fun importFile(taskId: String, channel: String, expenseId: String?, uri: android.net.Uri) = runOperation {
         val task = repository.task(taskId) // Re-authorize after returning from the document picker/app lock.
         mutable.update { it.copy(selectedTask = task, channel = channel, messages = emptyList()) }

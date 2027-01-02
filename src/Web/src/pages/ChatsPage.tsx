@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, MessagesSquare, Search, Wallet } from "lucide-react";
 import { parseChannelQueue, type ChannelRow } from "../api/queues";
 import { useResource } from "../api/resources";
@@ -37,7 +37,10 @@ export function ChatsPage() {
   const [read, setRead] = useState(() => session ? loadRead(session.userId) : {});
   useEffect(() => { const update = () => session && setRead(loadRead(session.userId)); window.addEventListener("govtask:chat-read", update); return () => window.removeEventListener("govtask:chat-read", update); }, [session]);
   useEffect(() => { const timer = window.setInterval(() => { if (document.visibilityState === "visible") list.refresh(); }, 45000); return () => window.clearInterval(timer); }, [list.refresh]);
-  const rows = list.data ?? [];
+  // Keep the last good list during background refreshes; otherwise the open conversation unmounts and playback/drafts reset.
+  const lastRows = useRef<ChannelRow[]>([]);
+  if (list.data) lastRows.current = list.data;
+  const rows = lastRows.current;
   const previews = usePreviews(rows);
   const { titles } = useTaskTitles(engine, session ? `${session.userId}:${session.deviceId}` : "", rows.map(row => row.taskId), 6);
   const selected = params.get("task"); const selectedRow = rows.find(row => row.taskId === selected && row.channel === "CHAT");

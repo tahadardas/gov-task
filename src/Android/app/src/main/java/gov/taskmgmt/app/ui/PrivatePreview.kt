@@ -11,6 +11,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -18,6 +23,7 @@ import java.io.File
 /** App-private, bounded image/PdfRenderer preview. No external viewer or file-sharing intent. */
 @Composable
 fun PrivatePreview(file: File, mime: String, close: () -> Unit) {
+    if (mime.startsWith("audio/")) { VoicePreview(file, close); return }
     var bitmap by remember(file) { mutableStateOf<Bitmap?>(null) }
     var page by remember(file) { mutableIntStateOf(0) }
     var count by remember(file) { mutableIntStateOf(1) }
@@ -59,5 +65,42 @@ fun PrivatePreview(file: File, mime: String, close: () -> Unit) {
             Text("${page + 1} / $count")
             OutlinedButton(onClick = { page++ }, enabled = page + 1 < count) { Text("التالي") }
         }
+    }
+}
+
+/** Plays a decrypted voice note from app-private storage: play/pause, seek, and 1×/1.5×/2× speed. */
+@Composable
+fun VoicePreview(file: File, close: () -> Unit) {
+    val player = remember(file) { android.media.MediaPlayer() }
+    var playing by remember(file) { mutableStateOf(false) }
+    var position by remember(file) { mutableIntStateOf(0) }
+    var duration by remember(file) { mutableIntStateOf(0) }
+    var speed by remember(file) { mutableFloatStateOf(1f) }
+    var error by remember(file) { mutableStateOf(false) }
+    DisposableEffect(file) {
+        try {
+            player.setDataSource(file.absolutePath); player.prepare(); duration = player.duration
+            player.setOnCompletionListener { playing = false; position = 0; player.seekTo(0) }
+        } catch (_: Exception) { error = true }
+        onDispose { runCatching { player.stop() }; player.release() }
+    }
+    LaunchedEffect(playing) { while (playing) { position = player.currentPosition; delay(200) } }
+    fun format(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { runCatching { player.stop() }; close() }) { Text("إغلاق الرسالة الصوتية") }
+        if (error) Text("تعذر تشغيل الرسالة الصوتية بأمان.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = !error, onClick = {
+                if (playing) { player.pause(); playing = false }
+                else { player.start(); playing = true }
+            }) { Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل") }
+            Slider(value = position.toFloat(), onValueChange = { position = it.toInt() }, onValueChangeFinished = { player.seekTo(position) },
+                valueRange = 0f..maxOf(1, duration).toFloat(), modifier = Modifier.weight(1f))
+            Text("${format(position)} / ${format(duration)}")
+        }
+        OutlinedButton(onClick = {
+            speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+            runCatching { player.playbackParams = android.media.PlaybackParams().setSpeed(speed) }
+        }) { Text("سرعة التشغيل ${if (speed % 1f == 0f) speed.toInt() else speed}×") }
     }
 }
