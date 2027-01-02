@@ -20,7 +20,9 @@ data class EnrollmentStatus(
     val verificationCode: String? = null,
 )
 data class ChannelMessage(val id: String, val type: String, val text: String, val sender: String, val status: String, val replyTo: String? = null, val hasAttachment: Boolean = false,
-    val edited: Boolean = false, val deleted: Boolean = false, val pinned: Boolean = false, val readBy: Int = 0)
+    val edited: Boolean = false, val deleted: Boolean = false, val pinned: Boolean = false, val readBy: Int = 0,
+    /** Authenticated MLS sender user (null for this device's own queued messages) and server-observed display time. */
+    val senderUser: String? = null, val at: String? = null, val mentions: List<String> = emptyList())
 
 /** Shared conversation event types (see Web chat/model.ts). They are appended events, never history rewrites. */
 val ConversationEvents = setOf("message.receipt", "chat.edit", "chat.delete", "chat.pin", "chat.read")
@@ -112,7 +114,7 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
                 !cert["managed"]!!.jsonPrimitive.boolean) { "Certificate identity/auth key/role or personal-device status mismatch." }
             val now = Instant.now().epochSecond
             val issued = cert["issued_at"]!!.jsonPrimitive.long; val expiry = cert["expires_at"]!!.jsonPrimitive.long
-            require(issued <= now + 300 && expiry > now && expiry > issued && expiry - issued <= 90 * 86400L) { "Certificate expired or invalid validity period." }
+            require(issued <= now + 600 && expiry > now && expiry > issued && expiry - issued <= 90 * 86400L) { "Certificate expired or invalid validity period." }
             if (field(s, "credential") != credential) {
                 require(field(s, "credential") == null) { "Certificate renewal requires a coordinated native/group update; retained groups are not reset or silently re-enrolled." }
                 s["identity"] = native(s, "identity.enroll", "authority" to bytes(field(s, "pinned")!!), "credential" to bytes(credential)).getValue("identity")
@@ -567,7 +569,7 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
                         val senderUser = if (field(result, "kind") == "own_message") b.actor.userId else field(result["sender"]!!.jsonObject, "user_id")!!
                         verifyDomainControl(api, token, task, payload, p, senderUser, check)
                     }
-                    inbox.add(buildJsonObject { put("messageId", messageId); put("payload", payload); put("sender", field(p, "senderDevice")!!); put("ciphertext", ciphertext)
+                    inbox.add(buildJsonObject { put("messageId", messageId); put("payload", payload); put("sender", field(p, "senderDevice")!!); put("ciphertext", ciphertext); field(p, "createdAt")?.let { put("at", it) }
                         put("senderUser", if (field(result, "kind") == "own_message") b.actor.userId else field(result["sender"]!!.jsonObject, "user_id")!!); put("status", "receivedLocal") })
                     g["blob"] = result.getValue("group")
                     if (own != null) s["outbox"] = JsonArray(array(s, "outbox").map { if (field(it.jsonObject, "messageId") == messageId) JsonObject(it.jsonObject + mapOf("status" to JsonPrimitive(if (field(it.jsonObject, "status") == "delivered") "delivered" else "savedServer"), "sequence" to JsonPrimitive(sequence))) else it })
@@ -649,14 +651,19 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
     suspend fun synchronize(token: String, task: String, channel: String): List<ChannelMessage> = work { b, s, check ->
         sync(b, s, token, task, channel, check); flush(b, s, token, task, channel, check); messages(s, task, channel)
     }
-    suspend fun enqueue(task: String, channel: String, type: String, text: String, replyTo: String? = null, fixedId: String? = null): String = work { b, s, check ->
+    suspend fun enqueue(task: String, channel: String, type: String, text: String, replyTo: String? = null, fixedId: String? = null, target: String? = null, pinned: Boolean? = null, mentions: List<String> = emptyList()): String = work { b, s, check ->
         requireReady(s); MessageContext.group(task, channel)
-        require(type in setOf("chat.message", "task.details", "obstacle.created", "obstacle.resolved") && text.isNotBlank() && text.toByteArray().size <= 64 * 1024)
+        val event = type in setOf("chat.edit", "chat.delete", "chat.pin", "chat.read")
+        require(type in setOf("chat.message", "task.details", "obstacle.created", "obstacle.resolved") && text.isNotBlank() && text.toByteArray().size <= 64 * 1024 || event && target != null)
         if (replyTo != null) UUID.fromString(replyTo)
         val id = fixedId ?: UUID.randomUUID().toString(); UUID.fromString(id)
         if (array(s, "outbox").any { field(it.jsonObject, "messageId") == id }) return@work id
-        val payload = buildJsonObject { put("type", type); put("taskId", task); put("channel", channel); put("messageId", id); put("text", text)
+        val payload = buildJsonObject { put("type", type); put("taskId", task); put("channel", channel); put("messageId", id)
+            if (!event || type == "chat.edit") put("text", text)
+            if (event) put("targetMessageId", target!!)
+            if (type == "chat.pin") put("pinned", pinned == true)
             if (type == "chat.message") put("replyTo", replyTo?.let(::JsonPrimitive) ?: JsonNull)
+            if (type == "chat.message" && mentions.isNotEmpty()) put("mentions", JsonArray(mentions.distinct().map(::JsonPrimitive)))
             if (type == "task.details") {
                 val previous = (array(obj(groups(s), MessageContext.group(task, "WORK")), "inbox") + array(s, "outbox")).mapNotNull { it.jsonObject["payload"]?.jsonObject }
                     .lastOrNull { field(it, "type") == "task.details" && field(it, "taskId") == task }
@@ -667,7 +674,7 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
         }
         PayloadRules.validate(payload, task, channel, id)
         val queue = array(s, "outbox").toMutableList(); require(queue.count { field(it.jsonObject, "status") !in setOf("savedServer", "delivered", "blocked") } < 500) { "Outbox full." }
-        queue.add(buildJsonObject { put("messageId", id); put("taskId", task); put("channel", channel); put("payload", payload); put("status", "queued") })
+        queue.add(buildJsonObject { put("messageId", id); put("taskId", task); put("channel", channel); put("payload", payload); put("status", "queued"); put("at", java.time.Instant.now().toString()) })
         s["outbox"] = JsonArray(queue); save(b, s, check); id
     }
     private suspend fun flush(b: Binding, s: MutableMap<String, JsonElement>, token: String, task: String, channel: String, check: () -> Unit) {
@@ -766,7 +773,8 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
             val status = when (storedStatus) { "received" -> "receivedLocal"; else -> storedStatus }
             val base = field(p, "text") ?: listOfNotNull(field(p, "title"), field(p, "description"), p["attachment"]?.jsonObject?.let { a -> field(a, "name") }).joinToString("\n")
             ChannelMessage(id, field(p, "type") ?: "unknown", if (id in deleted) "" else edits[id] ?: base, field(it, "sender") ?: "You", status, field(p, "replyTo"), p["attachment"] != null,
-                edited = id in edits && id !in deleted, deleted = id in deleted, pinned = pins[id] == true && id !in deleted, readBy = reads[id]?.size ?: 0)
+                edited = id in edits && id !in deleted, deleted = id in deleted, pinned = pins[id] == true && id !in deleted, readBy = reads[id]?.size ?: 0,
+                senderUser = field(it, "senderUser"), at = field(it, "at") ?: field(it, "createdAt"), mentions = p["mentions"]?.jsonArray?.map { m -> m.jsonPrimitive.content } ?: emptyList())
         }
     }
     suspend fun cachedMessages(task: String, channel: String): List<ChannelMessage> = work { _, s, _ -> requireReady(s); messages(s, task, channel) }

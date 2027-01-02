@@ -16,7 +16,7 @@ data class LoginResponse(val accessToken: String, val expiresAt: String, val ref
 data class RefreshRequest(val refreshToken: String, val deviceId: String, val challengeId: String, val deviceSignature: String, val client: String = "android")
 
 @Serializable
-data class Identity(val userId: String, val deviceId: String, val sessionId: String, val role: String, val permissions: List<String> = emptyList()) {
+data class Identity(val userId: String, val deviceId: String, val sessionId: String, val role: String, val permissions: List<String> = emptyList(), val displayName: String = "") {
     fun can(permission: String) = permission in permissions
 }
 
@@ -35,7 +35,8 @@ data class DashboardCounts(val active: Long, val dueToday: Long, val overdue: Lo
 }
 
 @Serializable
-data class TaskItem(val id: String, val publicReference: String, val phase: Int, val priority: Int, val dueAt: String, val revision: Long, val ownerId: String? = null)
+data class TaskItem(val id: String, val publicReference: String, val phase: Int, val priority: Int, val dueAt: String, val revision: Long, val ownerId: String? = null,
+    val leadId: String? = null, val members: List<String> = emptyList(), val memberCount: Int = 0, val updatedAt: String? = null)
 
 @Serializable
 data class TaskCursor(val dueAt: String, val id: String)

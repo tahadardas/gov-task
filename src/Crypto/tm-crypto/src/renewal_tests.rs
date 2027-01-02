@@ -227,3 +227,15 @@ fn root_signed_promotion_only_authorizes_membership_after_leaf_merge() {
     let added = mls::commit(&phone.id, &phone.group, &packages, &[]).unwrap();
     assert!(message::process(&manager.id, &manager.group, &added.commit).is_ok());
 }
+
+#[test]
+fn certificate_issue_time_tolerates_bounded_clock_skew() {
+    let (_secret, one, _two) = pair();
+    let mut cert = one.id.cert().unwrap();
+    cert.issued_at = policy::now() + 300; cert.expires_at = policy::now() + 86_400;
+    assert!(policy::admit(&one.id, "11111111-1111-4111-8111-111111111111:WORK", &cert).is_ok());
+    cert.issued_at = policy::now() + policy::MAX_CLOCK_SKEW_SECONDS + 600;
+    assert_eq!(policy::admit(&one.id, "11111111-1111-4111-8111-111111111111:WORK", &cert).err().unwrap().code, "invalid_certificate");
+    cert.issued_at = policy::now() - 10; cert.expires_at = policy::now() - 1;
+    assert_eq!(policy::admit(&one.id, "11111111-1111-4111-8111-111111111111:WORK", &cert).err().unwrap().code, "expired_certificate");
+}

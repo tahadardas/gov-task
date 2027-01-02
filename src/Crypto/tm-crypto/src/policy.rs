@@ -28,6 +28,10 @@ impl From<&DeviceCert> for MemberInfo {
     }
 }
 
+/// Tolerated device clock skew for certificate issue times. Devices on an internal network
+/// without NTP can drift by minutes; expiry is still enforced strictly against local time.
+pub const MAX_CLOCK_SKEW_SECONDS: i64 = 600;
+
 pub fn now() -> i64 {
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     use web_time::{SystemTime, UNIX_EPOCH};
@@ -66,7 +70,7 @@ pub fn admit(id: &Identity, group_id: &str, cert: &DeviceCert) -> Result<()> {
     if cert.expires_at <= now() {
         return Err(Error::new("expired_certificate", cert.device_id.clone()));
     }
-    if cert.issued_at > now() || cert.expires_at <= cert.issued_at {
+    if cert.issued_at > now() + MAX_CLOCK_SKEW_SECONDS || cert.expires_at <= cert.issued_at {
         return Err(Error::new("invalid_certificate", "certificate validity interval is invalid"));
     }
     if is_restricted(group_id) && !cert.managed {
@@ -84,7 +88,7 @@ pub fn renew(id: &Identity, group_id: &str, old: &DeviceCert, new: &DeviceCert) 
     if id.revocations.revoked.contains(&old.device_id) {
         return Err(Error::new("revoked_device", old.device_id.clone()));
     }
-    if old.issued_at > now() || old.expires_at <= old.issued_at {
+    if old.issued_at > now() + MAX_CLOCK_SKEW_SECONDS || old.expires_at <= old.issued_at {
         return Err(Error::new("invalid_certificate", "old certificate validity interval is invalid"));
     }
     if is_restricted(group_id) && !old.managed {

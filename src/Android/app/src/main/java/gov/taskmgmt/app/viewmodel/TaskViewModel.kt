@@ -46,7 +46,13 @@ data class AppState(
     val staff: JsonObject? = null, val devices: JsonObject? = null, val notice: String? = null,
     val contentHistory: JsonObject? = null,
     val contentArchiveId: String? = null,
+    /** Locally decrypted task titles and directory names; never persisted in plaintext. */
+    val titles: Map<String, String> = emptyMap(), val names: Map<String, String> = emptyMap(),
+    val upcomingReminders: List<ReminderRow> = emptyList(), val openObstacles: Int? = null, val pendingExpenses: Int? = null,
+    val chats: List<ChatRow> = emptyList(),
 )
+data class ReminderRow(val id: String, val taskId: String, val reference: String, val kind: String, val nextAt: String)
+data class ChatRow(val taskId: String, val reference: String, val lastSequence: Long, val lastAt: String?, val phase: String)
 
 class TaskViewModel(private val repository: TaskRepository, private val idleTimeoutMillis: Long = 300_000L) : ViewModel() {
     private val mutable = MutableStateFlow(AppState(server = repository.server,
@@ -187,7 +193,8 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         val expenses = if (channel == "FINANCE") repository.expenses(task.id) else emptyList()
         val obstacles = if (channel == "WORK") repository.obstacles(task.id) else emptyList()
         val canWrite = channel == "FINANCE" && repository.financeWritePermission(task.id)
-        mutable.update { it.copy(messages = messages, expenses = expenses, obstacles = obstacles, pendingPacket = null, financeCanWrite = canWrite) }
+        val title = if (channel == "WORK") messages.lastOrNull { it.type == "task.details" }?.text?.substringBefore('\n')?.takeIf { it.isNotBlank() } else null
+        mutable.update { it.copy(messages = messages, expenses = expenses, obstacles = obstacles, pendingPacket = null, financeCanWrite = canWrite, titles = if (title != null) it.titles + (task.id to title) else it.titles) }
     }
     fun quarantinePacket(sequence: Long) = runOperation {
         val task = mutable.value.selectedTask ?: return@runOperation
@@ -199,11 +206,11 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         repository.clearReadHistory(task.id, mutable.value.channel)
         mutable.update { it.copy(messages = emptyList(), expenses = emptyList(), obstacles = emptyList()) }
     }
-    fun sendMessage(text: String, replyTo: String? = null) = runOperation {
+    fun sendMessage(text: String, replyTo: String? = null, mentions: List<String> = emptyList()) = runOperation {
         val task = mutable.value.selectedTask ?: return@runOperation
         val channel = mutable.value.channel
         require(channel == "CHAT") { "Use the operation-specific work/finance action." }
-        repository.queueMessage(task.id, channel, "chat.message", text, replyTo)
+        repository.queueMessage(task.id, channel, "chat.message", text, replyTo, mentions)
         mutable.update { it.copy(messages = repository.cachedChannel(task.id, channel)) }
         val messages = repository.channel(task.id, channel)
         mutable.update { it.copy(messages = messages) }
@@ -249,7 +256,33 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
             selectedTask = it.selectedTask?.let { selected -> page.items.find { task -> task.id == selected.id } }) }
         // Every authenticated role receives its own authorized totals; the server applies RLS.
         val dashboard = repository.dashboard()
-        mutable.update { it.copy(dashboard = dashboard) }
+        val titles = repository.cachedTitles(page.items)
+        mutable.update { it.copy(dashboard = dashboard, titles = it.titles + titles) }
+        if (mutable.value.names.isEmpty()) runCatching { repository.directory() }.getOrNull()?.let { names -> mutable.update { it.copy(names = names) } }
+        runCatching { loadQueues() }
+    }
+    private suspend fun loadQueues() {
+        fun str(o: JsonObject, k: String) = o[k]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.content }
+        val reminders = repository.queue("reminders?limit=6")["items"]!!.jsonArray.map { it.jsonObject }.map { ReminderRow(str(it, "id")!!, str(it, "taskId")!!, str(it, "publicReference")!!, str(it, "kind")!!, str(it, "nextAt")!!) }
+        val obstacles = repository.queue("obstacles?limit=100")["items"]!!.jsonArray.size
+        val expenses = repository.queue("expenses?state=submitted&limit=100")["items"]!!.jsonArray.size
+        val chats = repository.queue("channels?limit=100")["items"]!!.jsonArray.map { it.jsonObject }.filter { str(it, "channel") == "CHAT" }
+            .map { ChatRow(str(it, "taskId")!!, str(it, "publicReference")!!, str(it, "lastSequence")!!.toLong(), str(it, "lastAt"), str(it, "phase")!!) }
+        mutable.update { it.copy(upcomingReminders = reminders, openObstacles = obstacles, pendingExpenses = expenses, chats = chats) }
+    }
+    fun openChat(taskId: String) {
+        if (mutable.value.locked) return
+        val task = mutable.value.tasks.find { it.id == taskId } ?: return
+        mutable.update { it.copy(selectedTask = task, messages = emptyList(), channel = "CHAT", preview = null) }
+        loadChannel()
+    }
+    /** Appended conversation events (shared schema with Web); history is never rewritten. */
+    fun chatEvent(type: String, target: String, text: String = "", pinned: Boolean? = null) = runOperation {
+        val task = mutable.value.selectedTask ?: return@runOperation
+        require(mutable.value.channel == "CHAT")
+        repository.queueEvent(task.id, type, target, text, pinned)
+        mutable.update { it.copy(messages = repository.cachedChannel(task.id, "CHAT")) }
+        mutable.update { it.copy(messages = repository.channel(task.id, "CHAT")) }
     }
     fun more() = runOperation {
         val cursor = mutable.value.nextCursor ?: return@runOperation
@@ -291,6 +324,8 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (started != epoch) return@launch
+                // Debug builds only: the exception class and code-like message, never payloads or tokens.
+                if (gov.taskmgmt.app.BuildConfig.DEBUG) android.util.Log.w("GovTask", "${error.javaClass.simpleName}: ${error.message?.take(200)}")
                 if (error is ApiException && error.status == 401) {
                     repository.clear()
                     mutable.update { AppState(server = it.server, busy = true, deviceId = it.deviceId, publicKeySpki = it.publicKeySpki) }

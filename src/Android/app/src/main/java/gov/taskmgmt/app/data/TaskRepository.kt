@@ -9,6 +9,9 @@ import gov.taskmgmt.app.network.TaskCursor
 import gov.taskmgmt.app.network.normalizeServer
 import gov.taskmgmt.app.network.RefreshRequest
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -103,7 +106,14 @@ class TaskRepository(private val store: SessionStore) {
     suspend fun pendingPacket(task: String, channel: String) = crypto.pendingPacket(task, channel)
     suspend fun quarantinePacket(task: String, channel: String, sequence: Long) = crypto.quarantinePacket(task, channel, sequence)
     suspend fun clearReadHistory(task: String, channel: String) = crypto.clearReadHistory(task, channel)
-    suspend fun queueMessage(task: String, channel: String, type: String, text: String, replyTo: String? = null) = crypto.enqueue(task, channel, type, text, replyTo)
+    suspend fun queueMessage(task: String, channel: String, type: String, text: String, replyTo: String? = null, mentions: List<String> = emptyList()) = crypto.enqueue(task, channel, type, text, replyTo, mentions = mentions)
+    suspend fun queueEvent(task: String, type: String, target: String, text: String = "", pinned: Boolean? = null) = crypto.enqueue(task, "CHAT", type, text, target = target, pinned = pinned)
+    /** Local-only: titles this device has already decrypted in WORK. */
+    suspend fun cachedTitles(tasks: List<TaskItem>): Map<String, String> = tasks.mapNotNull { task ->
+        runCatching { crypto.cachedMessages(task.id, "WORK").lastOrNull { it.type == "task.details" }?.text?.substringBefore('\n')?.takeIf { it.isNotBlank() } }.getOrNull()?.let { task.id to it } }.toMap()
+    suspend fun directory(): Map<String, String> = active().let { session ->
+        TaskApi(session.server).getObject("/auth/directory", session.token)["items"]!!.jsonArray.associate { it.jsonObject["id"]!!.jsonPrimitive.content to it.jsonObject["displayName"]!!.jsonPrimitive.content } }
+    suspend fun queue(path: String) = active().let { TaskApi(it.server).getObject("/queues/$path", it.token) }
     suspend fun createTask(title: String, details: String, priority: Int, dueAt: String) = active().let { crypto.createTask(it.token, title, details, priority, dueAt) }
     suspend fun resumeTask(id: String) = active().let { crypto.resumeTask(it.token, id) }
     suspend fun employees() = active().let { TaskApi(it.server).getObject("/auth/users", it.token) }

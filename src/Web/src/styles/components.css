@@ -183,7 +183,7 @@ legend{font-weight:600;font-size:var(--fs-label);margin-bottom:var(--space-2);pa
 .row-menu>summary::-webkit-details-marker{display:none}
 .row-menu>summary:hover{background:var(--surface-muted)}
 .row-menu>summary.btn{display:inline-flex}
-.cell-actions{width:56px;text-align:end}
+.cell-actions{width:1%;white-space:nowrap;text-align:end}
 .people-count{margin-inline-start:var(--space-2)}
 .task-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--space-4);padding:var(--space-5)}
 .task-card{margin:0!important;display:grid;gap:var(--space-3)}
