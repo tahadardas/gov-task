@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import gov.taskmgmt.app.data.TaskRepository
-import gov.taskmgmt.app.BuildConfig
 import gov.taskmgmt.app.navigation.AppTab
 import gov.taskmgmt.app.network.ApiException
 import gov.taskmgmt.app.network.Identity
@@ -286,7 +285,7 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    if (BuildConfig.DEBUG) android.util.Log.w("GovTask", "Title unavailable: ${error.javaClass.simpleName}")
+                    // The title stays unavailable until a later refresh; this is not shown as an error.
                 }
             }
         }
@@ -355,8 +354,6 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (started != epoch) return@launch
-                // Debug builds only: the exception class and code-like message, never payloads or tokens.
-                if (gov.taskmgmt.app.BuildConfig.DEBUG) android.util.Log.w("GovTask", "${error.javaClass.simpleName}: ${error.message?.take(200)}")
                 if (error is ApiException && error.status == 401) {
                     repository.clear()
                     mutable.update { AppState(server = it.server, busy = true, deviceId = it.deviceId, publicKeySpki = it.publicKeySpki) }
