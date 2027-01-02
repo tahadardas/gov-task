@@ -37,7 +37,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddDataProtection().SetApplicationName("GovTask").PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 builder.Services.AddSingleton<NpgsqlDataSource>(_=>NpgsqlDataSource.Create(connection));
 builder.Services.AddSingleton<DatabaseSession>();builder.Services.AddSingleton<TaskRepository>();builder.Services.AddSingleton<IdentityService>();
-builder.Services.AddSingleton<OperationRepository>();
+builder.Services.AddSingleton<OperationRepository>();builder.Services.AddSingleton<QueueRepository>();
 builder.Services.AddSingleton<CryptoEnrollmentService>();
 builder.Services.AddSingleton<PermissionService>();builder.Services.AddSingleton<IAuthorizationHandler,PermissionHandler>();
 builder.Services.AddSingleton<AuditReader>();
@@ -62,7 +62,15 @@ builder.Services.AddAntiforgery(o=>{o.HeaderName="X-CSRF-Token";o.Cookie.Name="_
 builder.Services.AddRateLimiter(o=>
  {
      o.RejectionStatusCode=429;
-     o.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(h=>RateLimitPartition.GetTokenBucketLimiter(h.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new(){TokenLimit=120,TokensPerPeriod=60,ReplenishmentPeriod=TimeSpan.FromMinutes(1),AutoReplenishment=true,QueueLimit=0}));
+     // Authenticated traffic is budgeted per user (not per shared LAN/NAT/proxy address); anonymous traffic stays per IP and much tighter.
+     o.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(h=>
+     {
+         var user=h.User.Identity?.IsAuthenticated==true?h.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value:null;
+         return user is not null
+             ?RateLimitPartition.GetTokenBucketLimiter("u:"+user,_=>new(){TokenLimit=300,TokensPerPeriod=180,ReplenishmentPeriod=TimeSpan.FromMinutes(1),AutoReplenishment=true,QueueLimit=0})
+             :RateLimitPartition.GetTokenBucketLimiter("ip:"+(h.Connection.RemoteIpAddress?.ToString()??"unknown"),_=>new(){TokenLimit=60,TokensPerPeriod=30,ReplenishmentPeriod=TimeSpan.FromMinutes(1),AutoReplenishment=true,QueueLimit=0});
+     });
+     o.OnRejected=(ctx,_)=>{if(ctx.Lease.TryGetMetadata(MetadataName.RetryAfter,out var wait))ctx.HttpContext.Response.Headers.RetryAfter=((int)Math.Ceiling(wait.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);return ValueTask.CompletedTask;};
       o.AddPolicy("login",h=>RateLimitPartition.GetFixedWindowLimiter(h.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new(){PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
       o.AddPolicy("identity-step-up",h=>RateLimitPartition.GetFixedWindowLimiter(h.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new(){PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
  });
@@ -99,8 +107,8 @@ if((builder.Configuration.GetSection("Security:TrustedProxies").Get<string[]>()?
 app.Use(async(h,next)=>
 {
     h.Response.Headers["X-Content-Type-Options"]="nosniff";h.Response.Headers["X-Frame-Options"]="DENY";h.Response.Headers["Referrer-Policy"]="no-referrer";
-    h.Response.Headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()";
-    h.Response.Headers["Content-Security-Policy"]="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types gov-task-worker";
+    h.Response.Headers["Permissions-Policy"]="camera=(self), microphone=(self), geolocation=(), payment=(), usb=()";
+    h.Response.Headers["Content-Security-Policy"]="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types gov-task-worker";
     h.Response.Headers["Cache-Control"]="no-store";
     if(h.Request.Path!="/health/live"&&!string.Equals(h.Request.Host.Value,publicOrigin.Authority,StringComparison.OrdinalIgnoreCase)){h.Response.StatusCode=400;return;}
     if(!h.Request.IsHttps&&h.Request.Path!="/health/live"){h.Response.StatusCode=400;await h.Response.WriteAsJsonAsync(new{code="https_required"});return;}
@@ -108,16 +116,15 @@ app.Use(async(h,next)=>
     await next(h);
 });
 if(!app.Environment.IsDevelopment())app.UseHsts();
-app.UseRouting();app.UseRateLimiter();
-// Public, immutable build assets are explicit exceptions, not a blanket API exception.
+// Public, immutable build assets are explicit exceptions, not a blanket API exception; they do not consume API budgets.
 app.UseWhen(h=>h.Request.Path=="/"||h.Request.Path=="/index.html"||h.Request.Path=="/eagle-gold.png"||h.Request.Path.StartsWithSegments("/assets")||h.Request.Path.StartsWithSegments("/crypto")||h.Request.Path.StartsWithSegments("/fonts"),branch=>{branch.UseDefaultFiles();branch.UseStaticFiles();});
-app.UseAuthentication();app.UseAuthorization();
+app.UseRouting();app.UseAuthentication();app.UseRateLimiter();app.UseAuthorization();
 app.Use(async(h,next)=>{if(HttpMethods.IsPost(h.Request.Method)||HttpMethods.IsPut(h.Request.Method)||HttpMethods.IsDelete(h.Request.Method)||HttpMethods.IsPatch(h.Request.Method)){if(h.Request.Cookies.ContainsKey("__Host-GovTask"))await h.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(h);}await next(h);});
 app.MapGet("/health/live",()=>Results.Ok(new{status="live"})).AllowAnonymous();
-app.MapGet("/health/ready",async(NpgsqlDataSource ds,CancellationToken ct)=>{await using var cmd=ds.CreateCommand("SELECT version FROM core.schema_version WHERE version=20");return await cmd.ExecuteScalarAsync(ct) is null?Results.StatusCode(503):Results.Ok(new{status="ready"});}).AllowAnonymous();
-app.MapAuthEndpoints();app.MapIdentityRecoveryEndpoints();app.MapCryptoEnrollmentEndpoints();app.MapTaskEndpoints();app.MapMembershipEndpoints();app.MapAttachmentEndpoints();app.MapOperationEndpoints();app.MapGovTaskScheduling();app.MapReportEndpoints();app.MapAuditEndpoints();
+app.MapGet("/health/ready",async(NpgsqlDataSource ds,CancellationToken ct)=>{await using var cmd=ds.CreateCommand("SELECT version FROM core.schema_version WHERE version=21");return await cmd.ExecuteScalarAsync(ct) is null?Results.StatusCode(503):Results.Ok(new{status="ready"});}).AllowAnonymous();
+app.MapAuthEndpoints();app.MapIdentityRecoveryEndpoints();app.MapCryptoEnrollmentEndpoints();app.MapTaskEndpoints();app.MapMembershipEndpoints();app.MapAttachmentEndpoints();app.MapOperationEndpoints();app.MapQueueEndpoints();app.MapGovTaskScheduling();app.MapReportEndpoints();app.MapAuditEndpoints();
 app.MapHub<UpdatesHub>("/api/v1/updates",o=>o.CloseOnAuthenticationExpiration=true).RequireAuthorization();
 app.MapOpenApi("/api/v1/openapi/{documentName}.json").RequireAuthorization("manager");
-foreach(var path in new[]{"/login","/dashboard","/tasks","/tasks/{id:guid}","/users","/devices","/calendar","/reminders","/reports","/crypto"})app.MapGet(path,()=>Results.File(Path.Combine(app.Environment.WebRootPath??Path.Combine(app.Environment.ContentRootPath,"wwwroot"),"index.html"),"text/html")).AllowAnonymous();
+foreach(var path in new[]{"/login","/dashboard","/tasks","/tasks/{id:guid}","/calendar","/reminders","/chats","/obstacles","/finance","/reports","/users","/permissions","/devices","/audit","/settings","/crypto"})app.MapGet(path,()=>Results.File(Path.Combine(app.Environment.WebRootPath??Path.Combine(app.Environment.ContentRootPath,"wwwroot"),"index.html"),"text/html")).AllowAnonymous();
 app.Run();
 public partial class Program { }

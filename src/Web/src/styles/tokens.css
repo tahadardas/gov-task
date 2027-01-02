@@ -1,0 +1,42 @@
+/* Generated from design/tokens.json v2. Keep in sync with Android AppTheme. */
+@font-face{font-family:"Noto Sans Arabic";src:url("../../../../design/fonts/NotoSansArabic.ttf") format("truetype");font-style:normal;font-weight:100 900;font-display:swap}
+:root{
+  --c-forest:#002623;--c-emerald:#094239;--c-mountain:#428177;--c-gold:#B9A779;--c-sand:#988561;--c-ivory:#EDEBE0;
+  --c-damascus:#6B1F2A;--c-cherry:#4A151E;--c-umber:#260F14;--c-stone:#3D3A3B;--c-charcoal:#161616;--c-white:#FFFFFF;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;--space-7:40px;--space-8:48px;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;--radius-pill:999px;
+  --shadow-1:0 1px 2px rgba(0,38,35,.06),0 1px 3px rgba(0,38,35,.08);--shadow-2:0 4px 12px rgba(0,38,35,.08);--shadow-3:0 16px 40px rgba(0,38,35,.16);
+  --motion-fast:120ms;--motion-base:180ms;--motion-slow:260ms;--ease:cubic-bezier(.2,.7,.2,1);
+  --font:"Noto Sans Arabic",Tahoma,Arial,sans-serif;
+  --fs-display:32px;--fs-title:24px;--fs-heading:18px;--fs-body:15px;--fs-label:14px;--fs-caption:12px;
+  --sidebar-w:272px;--sidebar-w-collapsed:76px;--topbar-h:64px;
+  /* Brand chrome never follows the phone/OS wallpaper. */
+  --brand:var(--c-forest);--brand-2:var(--c-emerald);--on-brand:#FFFFFF;--brand-accent:var(--c-gold);
+}
+:root,[data-theme=light]{
+  color-scheme:light;
+  --bg:#F5F3EC;--surface:#FFFFFF;--surface-muted:#EDEBE0;--surface-raised:#FFFFFF;--border:#DAD5C8;--border-strong:#B7B0A2;
+  --text:#161616;--text-muted:#4F4C4D;--text-subtle:#6B6768;
+  --primary:#094239;--primary-hover:#002623;--on-primary:#FFFFFF;--accent:#988561;
+  --success:#1F6B52;--success-soft:#DCEDE6;--danger:#6B1F2A;--on-danger:#FFFFFF;--danger-soft:#F3DEE1;--warning:#7A5A12;--warning-soft:#F4E8C8;--info:#3D3A3B;--info-soft:#E7E5E1;
+  --focus:#988561;--overlay:rgba(0,38,35,.45);--skeleton:#E4E0D5;--skeleton-hi:#F2EFE7;--row-hover:#F7F5EF;
+}
+[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0E1211;--surface:#161C1B;--surface-muted:#1E2625;--surface-raised:#1B2322;--border:#2F3A38;--border-strong:#46524F;
+  --text:#EDEBE0;--text-muted:#B9B4A8;--text-subtle:#8F8B82;
+  --primary:#428177;--primary-hover:#4F9489;--on-primary:#FFFFFF;--accent:#B9A779;
+  --success:#7CC3A6;--success-soft:#123329;--danger:#E49AA4;--on-danger:#161616;--danger-soft:#3A161C;--warning:#E2C077;--warning-soft:#35290F;--info:#C9C5BC;--info-soft:#262A29;
+  --focus:#B9A779;--overlay:rgba(0,0,0,.6);--skeleton:#222B2A;--skeleton-hi:#2C3736;--row-hover:#1C2423;
+}
+@media(prefers-color-scheme:dark){
+  [data-theme=system]{
+    color-scheme:dark;
+    --bg:#0E1211;--surface:#161C1B;--surface-muted:#1E2625;--surface-raised:#1B2322;--border:#2F3A38;--border-strong:#46524F;
+    --text:#EDEBE0;--text-muted:#B9B4A8;--text-subtle:#8F8B82;
+    --primary:#428177;--primary-hover:#4F9489;--on-primary:#FFFFFF;--accent:#B9A779;
+    --success:#7CC3A6;--success-soft:#123329;--danger:#E49AA4;--on-danger:#161616;--danger-soft:#3A161C;--warning:#E2C077;--warning-soft:#35290F;--info:#C9C5BC;--info-soft:#262A29;
+    --focus:#B9A779;--overlay:rgba(0,0,0,.6);--skeleton:#222B2A;--skeleton-hi:#2C3736;--row-hover:#1C2423;
+  }
+}
+@media(prefers-reduced-motion:reduce){:root{--motion-fast:0ms;--motion-base:0ms;--motion-slow:0ms}}

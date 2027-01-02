@@ -4,6 +4,6 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   // Browser requests remain same-origin; the dev server alone forwards to the API.
-  server: { host: "127.0.0.1", port: 5173, proxy: { "/api": { target: "http://127.0.0.1:5080", changeOrigin: false } } },
+  server: { host: "127.0.0.1", port: 5173, proxy: { "/api": { target: "http://127.0.0.1:5080", changeOrigin: false }, "/health": { target: "http://127.0.0.1:5080", changeOrigin: false } } },
   preview: { host: "127.0.0.1", port: 4173 }
 });

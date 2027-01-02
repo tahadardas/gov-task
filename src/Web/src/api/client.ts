@@ -39,9 +39,9 @@ export class ApiClient {
   }
   async upload(path: string, bytes: ArrayBuffer): Promise<unknown> {
     if (bytes.byteLength > 25 * 1024 * 1024) throw new ApiError(413, "الملف المشفر يتجاوز الحد المسموح.");
-    const csrf = await this.request("/api/v1/auth/csrf"); if (!isRecord(csrf) || typeof csrf.token !== "string" || !csrf.token) throw new ApiError(502, "تعذر التحقق الأمني.");
-    const response = await fetch(this.url(path), { method: "POST", body: bytes, headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": csrf.token, Accept: "application/json" }, credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) });
-    if (!response.ok) { if (response.status === 401 && this.recovery && await this.recovery()) throw new ApiError(409, "تم تجديد الجلسة. صالح الملف المشفر المحفوظ قبل إعادة إرساله."); if (response.status === 401) this.unauthorized(); throw new ApiError(response.status, "تعذر إرسال الملف المشفر."); } return await response.json();
+    const csrf = await this.csrfToken();
+    const response = await fetch(this.url(path), { method: "POST", body: bytes, headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) });
+    if (!response.ok) { if (response.status === 401 || response.status === 400) this.csrf = null; if (response.status === 401 && this.recovery && await this.recovery()) throw new ApiError(409, "تم تجديد الجلسة. صالح الملف المشفر المحفوظ قبل إعادة إرساله."); if (response.status === 401) this.unauthorized(); throw new ApiError(response.status, "تعذر إرسال الملف المشفر."); } return await response.json();
   }
   async download(path: string, recovered = false): Promise<ArrayBuffer> {
     const response = await fetch(this.url(path), { credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) });
@@ -52,26 +52,44 @@ export class ApiClient {
     const result = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; } return result.buffer;
   }
 
-  async request(path: string, options: { method?: ApiMethod; body?: unknown; signal?: AbortSignal; allowUnauthorized?: boolean; recovered?: boolean } = {}): Promise<unknown> {
+  // The CSRF request token is kept in memory only and reused, halving mutation round-trips.
+  private csrf: Promise<string> | null = null;
+  private csrfToken(signal?: AbortSignal, allowUnauthorized?: boolean): Promise<string> {
+    if (!this.csrf) {
+      this.csrf = this.request("/api/v1/auth/csrf", { signal, allowUnauthorized }).then(value => {
+        if (!isRecord(value) || typeof value.token !== "string" || !value.token.trim()) throw new ApiError(502, "استجابة التحقق الأمني غير صالحة.");
+        return value.token;
+      });
+      this.csrf.catch(() => { this.csrf = null; });
+    }
+    return this.csrf;
+  }
+  resetCsrf() { this.csrf = null; }
+
+  async request(path: string, options: { method?: ApiMethod; body?: unknown; signal?: AbortSignal; allowUnauthorized?: boolean; recovered?: boolean; csrfRetried?: boolean; throttled?: boolean } = {}): Promise<unknown> {
     if (!path.startsWith("/api/v1/") || path.includes("\\") || path.includes("#")) throw new Error("Invalid API path");
     const url = new URL(path, this.origin);
     if (url.origin !== new URL(this.origin).origin || !url.pathname.startsWith("/api/v1/")) throw new Error("Cross-origin or non-API request is forbidden");
     const method = options.method ?? "GET";
-    let token: string | undefined;
-    if (method !== "GET") {
-      const csrf = await this.request("/api/v1/auth/csrf", { signal: options.signal, allowUnauthorized: options.allowUnauthorized });
-      if (!isRecord(csrf) || typeof csrf.token !== "string" || !csrf.token.trim()) throw new ApiError(502, "استجابة التحقق الأمني غير صالحة.");
-      token = csrf.token;
-    }
+    const token = method !== "GET" ? await this.csrfToken(options.signal, options.allowUnauthorized) : undefined;
     const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000);
     const response = await fetch(url, { ...requestPolicy(method, options.body, token), signal });
     if (!response.ok) {
+      if (response.status === 401) this.csrf = null;
       if (response.status === 401 && !options.allowUnauthorized && !options.recovered && this.recovery && await this.recovery()) {
         if (method === "GET") return this.request(path, { ...options, recovered: true });
         throw new ApiError(409, "تم تجديد الجلسة. صالح العملية المحفوظة قبل إعادة نفس الطلب؛ لم يُعد إرسال التغيير تلقائياً.");
       }
       if (response.status === 401 && !options.allowUnauthorized) this.unauthorized();
-      let code: string | undefined; if (response.headers.get("content-type")?.includes("application/json")) { try { const failure: unknown = await response.json(); if (isRecord(failure) && typeof failure.code === "string" && /^[a-z_]{1,64}$/.test(failure.code)) code = failure.code; } catch {} }
+      let code: string | undefined; if (response.headers.get("content-type")?.includes("application/json")) { try { const failure: unknown = await response.json(); if (isRecord(failure) && typeof failure.code === "string" && /^[a-z_]{1,64}$/.test(failure.code)) code = failure.code; } catch { code = undefined; } }
+      // Antiforgery rejection happens before any endpoint runs, so one retry with a fresh token cannot duplicate a change.
+      if (code === "csrf_validation_failed" && method !== "GET" && !options.csrfRetried) { this.csrf = null; return this.request(path, { ...options, csrfRetried: true }); }
+      // Idempotent reads wait for the server-advertised Retry-After once (bounded), instead of hammering the limiter.
+      if (response.status === 429 && method === "GET" && !options.throttled) {
+        const wait = Math.min(5, Math.max(1, Number(response.headers.get("retry-after")) || 2));
+        await new Promise(resolve => setTimeout(resolve, wait * 1000));
+        if (!options.signal?.aborted) return this.request(path, { ...options, throttled: true });
+      }
       throw new ApiError(response.status, "تعذر تنفيذ الطلب.", code);
     }
     if (response.status === 204) return null;

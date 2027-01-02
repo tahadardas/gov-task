@@ -1,7 +1,6 @@
 import { WorkerCrypto } from "../../src/crypto/WorkerCrypto";
 import workerBundleUrl from "../../src/crypto/crypto.worker?worker&url";
-import "../../src/styles.css";
-import "../../src/theme.css";
+import "../../src/styles/index.css";
 const output = document.getElementById("result")!;
 const scope = "eead13c8-739b-4878-b6a9-1427cf2a5b5d:4344cfd7-4528-40cf-b7f1-47f4c834534d";
 async function run() {

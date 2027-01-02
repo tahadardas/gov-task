@@ -1,69 +1,89 @@
-import { useState } from "react";
-import { Bell, CalendarDays, ClipboardCheck, FileText, Gauge, Laptop, Menu, Shield, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { LoginPage } from "./auth/LoginPage";
-import { ErrorState, Loading } from "./components/States";
+import { ErrorState } from "./components/States";
 import { DashboardPage } from "./pages/DashboardPage";
 import { TasksPage } from "./pages/TasksPage";
-import { useRoute } from "./routing";
+import { CalendarPage } from "./pages/CalendarPage";
+import { useRoute, type Route } from "./routing";
 import { NetworkState } from "./components/NetworkState";
-import { errorMessage } from "./api/client";
 import { UsersPage } from "./pages/UsersPage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { TaskDetailPage } from "./pages/TaskDetailPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { CryptoSetupPage } from "./pages/CryptoSetupPage";
 import { E2EEProvider } from "./e2ee/Context";
-import { permitted } from "./api/contracts";
+import { permitted, type Session } from "./api/contracts";
 import { AuditPage } from "./pages/AuditPage";
 import { RemindersPage } from "./pages/RemindersPage";
+import { ChatsPage } from "./pages/ChatsPage";
+import { ObstaclesPage } from "./pages/ObstaclesPage";
+import { FinancePage } from "./pages/FinancePage";
+import { PermissionsPage } from "./pages/PermissionsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { AppShell, type Crumb } from "./shell/AppShell";
+import { navItemFor } from "./shell/navigation";
+import { NavProvider, Link } from "./ui/Link";
+import { ThemeProvider } from "./ui/theme";
+import { ToastProvider, useToast } from "./ui/Toast";
+import { resetTitleCache } from "./tasks/titles";
+import { Skeleton } from "./ui/Skeleton";
+import { errorMessage } from "./api/client";
+
+function crumbsFor(route: Route): Crumb[] {
+  const home: Crumb = { label: "الرئيسية", to: "/dashboard" };
+  if (route.startsWith("/tasks/")) return [home, { label: "المهمات", to: "/tasks" }, { label: "تفاصيل المهمة" }];
+  const found = navItemFor(route);
+  if (!found || route === "/dashboard") return [home];
+  return [home, { label: found.group.label }, { label: found.item.label }];
+}
+
+function Forbidden() { return <section className="state"><h1>لا تملك صلاحية عرض هذه الصفحة</h1><p>تواصل مع صاحب الصلاحية إذا كنت تحتاج إلى هذا القسم.</p><Link to="/dashboard" className="btn btn-secondary">العودة إلى لوحة القيادة</Link></section>; }
+
+function page(route: Route, session: Session) {
+  switch (route) {
+    case "/dashboard": case "/login": return <DashboardPage />;
+    case "/tasks": return <TasksPage />;
+    case "/calendar": return <CalendarPage />;
+    case "/reminders": return <RemindersPage />;
+    case "/chats": return <ChatsPage />;
+    case "/obstacles": return <ObstaclesPage />;
+    case "/finance": return <FinancePage />;
+    case "/reports": return permitted(session, "reports.read") ? <ReportsPage /> : <Forbidden />;
+    case "/users": return permitted(session, "users.manage") ? <UsersPage /> : <Forbidden />;
+    case "/permissions": return session.role === "principal" ? <PermissionsPage /> : <Forbidden />;
+    case "/devices": return <DevicesPage />;
+    case "/audit": return permitted(session, "audit.read") ? <AuditPage /> : <Forbidden />;
+    case "/settings": return <SettingsPage />;
+    case "/crypto": return <CryptoSetupPage />;
+    default:
+      if (route.startsWith("/tasks/")) return <TaskDetailPage key={route} id={route.slice(7)} />;
+      return <section className="state"><h1>الصفحة غير موجودة</h1><Link to="/dashboard" className="btn btn-secondary">العودة إلى لوحة القيادة</Link></section>;
+  }
+}
 
 function AuthenticatedApp() {
   const { session, loading, error, refresh, logout } = useAuth();
   const { route, navigate } = useRoute();
-  const [mobileNav, setMobileNav] = useState(false);
+  const toast = useToast();
   const [loggingOut, setLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState<unknown>(null);
+  useEffect(() => { resetTitleCache(session ? `${session.userId}:${session.deviceId}` : ""); }, [session?.userId, session?.deviceId]);
+  useEffect(() => { if (session && route === "/login") navigate("/dashboard", { replace: true }); }, [session, route]);
   async function endSession() {
-    setLoggingOut(true); setLogoutError(null);
-    try { await logout(); } catch (reason) { setLogoutError(reason); } finally { setLoggingOut(false); }
+    setLoggingOut(true);
+    try { await logout(); resetTitleCache(); } catch (reason) { toast(errorMessage(reason), "danger"); } finally { setLoggingOut(false); }
   }
-  if (loading) return <main dir="rtl" className="login-screen"><Loading /></main>;
-  if (error) return <main dir="rtl" className="login-screen"><ErrorState error={error} retry={refresh} /></main>;
+  if (loading) return <main className="login-screen simple" aria-busy="true"><div className="skeleton-card boot-card" role="status"><img src="/eagle-gold.png" alt="" width={56} height={56} /><Skeleton width="60%" height={18} /><Skeleton width="80%" /><span className="sr-only">جارٍ التحقق من الجلسة…</span></div></main>;
+  if (error) return <main className="login-screen simple"><ErrorState error={error} retry={refresh} /></main>;
   if (!session) return <LoginPage />;
-  const current = route === "/login" ? "/dashboard" : route;
-  const nav = [["/dashboard", "لوحة القيادة", Gauge], ["/tasks", "المهمات", ClipboardCheck], ["/calendar", "التقويم", CalendarDays], ["/reminders", "التذكيرات", Bell], ...(permitted(session, "reports.read") ? [["/reports", "التقارير", FileText] as const] : []), ...(permitted(session, "audit.read") ? [["/audit", "التدقيق", Shield] as const] : []), ["/devices", "الأجهزة", Laptop], ["/crypto", "هوية التشفير", Shield], ...(permitted(session, "users.manage") ? [["/users", "المستخدمون", Users] as const] : [])] as const;
-  return <div className="app-shell">
-    <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
-      <button className="mobile-close" onClick={() => setMobileNav(false)} aria-label="إغلاق القائمة"><X /></button>
-      <div className="brand"><img src="/eagle-gold.png" alt="" /><div><strong>منظومة</strong><strong>المهمات</strong></div></div>
-      <nav aria-label="التنقل الرئيسي">{nav.map(([path, label, Icon]) => <a
-        key={path} href={path} className={current === path || (path === "/tasks" && current.startsWith("/tasks/")) ? "active" : ""}
-        aria-current={current === path ? "page" : undefined}
-        onClick={event => {
-          if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-            event.preventDefault(); navigate(path); setMobileNav(false);
-          }
-        }}
-      ><Icon size={22} /><span>{label}</span></a>)}</nav>
-      <div className="sidebar-foot">جلسة مصادق عليها · {session.role}</div>
-    </aside>
-    {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)} aria-label="إغلاق القائمة" />}
-    <main className="main">
-      <header className="topbar">
-        <button className="mobile-menu" onClick={() => setMobileNav(true)} aria-label="فتح القائمة"><Menu /></button>
-        <div className="profile"><span>المستخدم: <bdi>{session.userId}</bdi></span></div>
-        <button className="outline logout" disabled={loggingOut} onClick={endSession}>{loggingOut ? "جارٍ الخروج…" : "تسجيل الخروج"}</button>
-      </header>
-      <div className="content">
-        <NetworkState />
-        {logoutError !== null && <p className="state error" role="alert">{errorMessage(logoutError)}</p>}
-        {current === "/dashboard" ? <DashboardPage /> : current === "/tasks" ? <TasksPage /> : current === "/calendar" ? <TasksPage calendar /> : current === "/reminders" ? <RemindersPage /> : current === "/users" ? <UsersPage /> : current === "/devices" ? <DevicesPage /> : current === "/reports" ? <ReportsPage /> : current === "/audit" ? <AuditPage /> : current === "/crypto" ? <CryptoSetupPage /> : current.startsWith("/tasks/") ? <TaskDetailPage key={current} id={current.slice(7)} /> : <section className="state">
-          <h1>الصفحة غير موجودة</h1>
-          <a href="/dashboard" onClick={event => { event.preventDefault(); navigate("/dashboard"); }}>العودة للوحة القيادة</a>
-        </section>}
-      </div>
-    </main>
-  </div>;
+  return <NavProvider value={navigate}>
+    <AppShell route={route} crumbs={crumbsFor(route)} onLogout={() => void endSession()} loggingOut={loggingOut}>
+      <NetworkState />
+      {page(route, session)}
+    </AppShell>
+  </NavProvider>;
 }
-export default function App() { return <AuthProvider><E2EEProvider><AuthenticatedApp /></E2EEProvider></AuthProvider>; }
+
+export default function App() {
+  return <ThemeProvider><ToastProvider><AuthProvider><E2EEProvider><AuthenticatedApp /></E2EEProvider></AuthProvider></ToastProvider></ThemeProvider>;
+}

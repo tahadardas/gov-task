@@ -2,7 +2,18 @@ namespace TaskManagement.Api.Features.Tasks;
 
 public enum TaskPhase { Draft, Assigned, Active, Review, Closed, Cancelled }
 public enum TaskPriority { Normal = 1, High = 2, Urgent = 3, Critical = 4 }
-public sealed record TaskListItem(Guid Id, string PublicReference, TaskPhase Phase, TaskPriority Priority, DateTimeOffset DueAt, long Revision, Guid? OwnerId = null);
+public sealed record TaskListQuery(int Limit, DateTimeOffset? AfterDueAt, Guid? AfterId, TaskPhase? Phase, TaskPriority? Priority = null, string? Search = null, string? View = null, DateTimeOffset? From = null, DateTimeOffset? To = null, bool Descending = false)
+{
+    public static readonly string[] Views = ["active", "dueToday", "overdue", "awaitingReceipt", "awaitingReview", "open"];
+}
+public sealed record TaskListItem(Guid Id, string PublicReference, TaskPhase Phase, TaskPriority Priority, DateTimeOffset DueAt, long Revision, Guid? OwnerId = null)
+{
+    // List-only metadata; members are limited by RLS to what the caller may see (owners see all, members see themselves).
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public DateTimeOffset? UpdatedAt { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public Guid? LeadId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public Guid[]? Members { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? MemberCount { get; init; }
+}
 public sealed record CreateTaskRequest(string EncryptedPayload, TaskPriority Priority, DateTimeOffset DueAt, Guid IdempotencyKey, string TimeZone = "Asia/Damascus", [property: System.Text.Json.Serialization.JsonPropertyName("id")] Guid? ClientGeneratedId = null);
 public sealed record CreateTaskResponse(Guid Id, string PublicReference, TaskPhase Phase, long Revision);
 public sealed record AcknowledgeTaskRequest(long ExpectedRevision);

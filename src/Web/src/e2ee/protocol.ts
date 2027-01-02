@@ -1,7 +1,7 @@
 import { isRecord } from "../api/client";
 import { validUuid } from "../api/management";
 import { parseMinorUnits } from "../finance/money";
-import type { Channel, Commit, Payload, Packet } from "./types";
+import type { Channel, Commit, Payload, Packet, TransportPacket } from "./types";
 export const utf8 = (value: string) => new TextEncoder().encode(value);
 export function base64(bytes: Uint8Array): string {
   let result = ""; for (let i = 0; i < bytes.length; i += 32768) result += String.fromCharCode(...bytes.subarray(i, i + 32768));
@@ -35,11 +35,12 @@ export function validatePayload(value: unknown, taskId: string, channel: Channel
   if (channel === "FINANCE" && value.type === "expense.details" && validUuid(value.expenseId) && text(value.amount, 104) && text(value.currency, 3) && text(value.beneficiary, 1024)) { parseMinorUnits(value.amount, value.currency); return value as Payload; }
   if (channel === "FINANCE" && value.type === "expense.invoice" && validUuid(value.expenseId)) { validateAttachment(value.attachment); return value as Payload; }
   if (channel === "FINANCE" && value.type === "expense.decision" && validUuid(value.expenseId) && Number.isSafeInteger(value.expectedRevision) && Number(value.expectedRevision) >= 0 && ["submitted", "approved", "rejected", "paid", "cancelled"].includes(value.state as string) && text(value.reason, 16000)) return value as Payload;
+  if (value.type === "message.receipt" && validUuid(value.targetMessageId) && value.targetMessageId !== messageId && validUuid(value.targetSenderDevice) && validUuid(value.recipientDevice) && validUuid(value.recipientUser)) return value as Payload;
   throw new Error("Unsupported authenticated payload");
 }
-export function parsePackets(value: unknown): Packet[] {
+export function parsePackets(value: unknown): TransportPacket[] {
   if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error("Invalid packets response");
-  return value.items.map(item => { if (!isRecord(item) || !validUuid(item.id) || !validUuid(item.messageId) || !validUuid(item.senderDevice) || !Number.isSafeInteger(item.epoch) || Number(item.epoch) < 0 || !Number.isSafeInteger(item.sequence) || Number(item.sequence) < 1 || typeof item.ciphertextBase64 !== "string") throw new Error("Invalid packet metadata"); binary(item.ciphertextBase64); return { id: item.id, messageId: item.messageId, senderDevice: item.senderDevice, epoch: item.epoch as number, sequence: item.sequence as number, ciphertextBase64: item.ciphertextBase64 }; });
+  return value.items.map(item => { if (!isRecord(item) || !validUuid(item.id) || !validUuid(item.messageId) || !validUuid(item.senderDevice) || !Number.isSafeInteger(item.epoch) || Number(item.epoch) < 0 || !Number.isSafeInteger(item.sequence) || Number(item.sequence) < 1 || typeof item.ciphertextBase64 !== "string") throw new Error("Invalid packet metadata"); binary(item.ciphertextBase64); return { id: item.id, messageId: item.messageId, senderDevice: item.senderDevice, epoch: item.epoch as number, sequence: item.sequence as number, ciphertextBase64: item.ciphertextBase64, ...(typeof item.createdAt === "string" && Number.isFinite(Date.parse(item.createdAt)) ? { createdAt: item.createdAt } : {}) }; });
 }
 export function parseCommits(value: unknown): Commit[] {
   if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error("Invalid commits response");

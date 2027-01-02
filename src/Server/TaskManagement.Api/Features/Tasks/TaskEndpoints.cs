@@ -8,10 +8,12 @@ public static class TaskEndpoints
     public static IEndpointRouteBuilder MapTaskEndpoints(this IEndpointRouteBuilder routes)
     {
         var group=routes.MapGroup("/api/v1/tasks").WithTags("Tasks").RequireAuthorization();
-        group.MapGet("", async(HttpContext h,TaskRepository r,int? limit,DateTimeOffset? afterDueAt,Guid? afterId,TaskPhase? phase,CancellationToken ct)=>
+        group.MapGet("", async(HttpContext h,TaskRepository r,int? limit,DateTimeOffset? afterDueAt,Guid? afterId,TaskPhase? phase,TaskPriority? priority,string? q,string? view,DateTimeOffset? from,DateTimeOffset? to,string? order,CancellationToken ct)=>
         {
-            if(limit is <1 or >100 || afterDueAt.HasValue!=afterId.HasValue || phase.HasValue&&!Enum.IsDefined(phase.Value))throw new ApiFailure(400,"invalid_filter");
-            return Results.Ok(await r.ListAsync(Actor.From(h.User),limit??50,afterDueAt,afterId,phase,ct));
+            var search=q?.Trim();
+            if(limit is <1 or >100 || afterDueAt.HasValue!=afterId.HasValue || phase.HasValue&&!Enum.IsDefined(phase.Value) || priority.HasValue&&!Enum.IsDefined(priority.Value)
+               || search is {Length:>64} || view is not null&&Array.IndexOf(TaskListQuery.Views,view)<0 || from.HasValue&&to.HasValue&&from>=to || from.HasValue&&to.HasValue&&(to.Value-from.Value).TotalDays>62 || order is not(null or "asc" or "desc"))throw new ApiFailure(400,"invalid_filter");
+            return Results.Ok(await r.ListAsync(Actor.From(h.User),new TaskListQuery(limit??50,afterDueAt,afterId,phase,priority,string.IsNullOrEmpty(search)?null:search,view,from,to,order=="desc"),ct));
         });
         group.MapGet("/{id:guid}",async(Guid id,HttpContext h,TaskRepository r,CancellationToken ct)=>Results.Ok(await r.GetAsync(Actor.From(h.User),id,ct)));
         group.MapPost("/{id:guid}/owner",async(Guid id,OwnerTransferRequest q,HttpContext h,TaskRepository r,CancellationToken ct)=>Results.Ok(await r.TransferOwnerAsync(Actor.From(h.User),id,q,ct)));

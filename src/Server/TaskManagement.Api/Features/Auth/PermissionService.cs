@@ -24,6 +24,21 @@ public sealed class PermissionService(IConfiguration config) : IDisposable
         if(a.Role=="principal")return Codes;
         await using var cmd=source.CreateCommand("SELECT code FROM auth.user_permission WHERE user_id=@u ORDER BY code");cmd.Parameters.AddWithValue("u",a.UserId);await using var r=await cmd.ExecuteReaderAsync(ct);var codes=new List<string>();while(await r.ReadAsync(ct))codes.Add(r.GetString(0));return codes.ToArray();
     }
+    /// <summary>Internal staff directory for name resolution: ids and display names of enabled users only; roles only for managers.</summary>
+    public async Task<object> Directory(Actor a,CancellationToken ct)
+    {
+        await using var cmd=source.CreateCommand("SELECT id,display_name,role FROM auth.app_user WHERE enabled ORDER BY display_name,id LIMIT 500");await using var r=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();
+        while(await r.ReadAsync(ct))items.Add(a.Manager?new{id=r.GetGuid(0),displayName=r.GetString(1),role=r.GetString(2)}:new{id=r.GetGuid(0),displayName=r.GetString(1),role=(string?)null});return new{items};
+    }
+    public async Task<string> DisplayName(Actor a,CancellationToken ct)
+    {
+        await using var cmd=source.CreateCommand("SELECT display_name FROM auth.app_user WHERE id=@u AND enabled");cmd.Parameters.AddWithValue("u",a.UserId);return await cmd.ExecuteScalarAsync(ct) as string??"";
+    }
+    public async Task<string[]> ListFor(Actor a,Guid user,CancellationToken ct)
+    {
+        if(a.Role!="principal")throw new ApiFailure(403,"principal_required");
+        await using var cmd=source.CreateCommand("SELECT code FROM auth.user_permission WHERE user_id=@u ORDER BY code");cmd.Parameters.AddWithValue("u",user);await using var r=await cmd.ExecuteReaderAsync(ct);var codes=new List<string>();while(await r.ReadAsync(ct))codes.Add(r.GetString(0));return codes.ToArray();
+    }
     public async Task<bool> Has(Actor a,string code,CancellationToken ct)=>Array.IndexOf(await List(a,ct),code)>=0;
     public async Task Grant(Actor a,Guid id,PermissionsRequest q,CancellationToken ct)
     {

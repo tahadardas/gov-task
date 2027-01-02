@@ -22,8 +22,8 @@ public static class RuntimeGuard
         if(await cmd.ExecuteScalarAsync(ct) is not true)throw new InvalidOperationException("Service database account has unexpected, inherited, SET ROLE, ownership or powerful-role privileges.");
         if(expectedRole=="rt_api")
         {
-            await using var schema=ds.CreateCommand("SELECT EXISTS(SELECT 1 FROM core.schema_version WHERE version=20)");
-            if(await schema.ExecuteScalarAsync(ct) is not true)throw new InvalidOperationException("Apply all migrations through020 before starting the production API.");
+            await using var schema=ds.CreateCommand("SELECT EXISTS(SELECT 1 FROM core.schema_version WHERE version=21)");
+            if(await schema.ExecuteScalarAsync(ct) is not true)throw new InvalidOperationException("Apply all migrations through 021 before starting the production API.");
         }
     }
 }

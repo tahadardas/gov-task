@@ -144,7 +144,7 @@ export class OperationalRuntime {
         for (const channel of ["WORK", "CHAT", "FINANCE"] as const) { const key = groupId(command.id, channel); if (state.groups[key]) throw new Error("Task groups already exist"); const created = this.rust({ op: "group.create", identity: this.identity(state), group_id: key }); state.groups[key] = { blob: string(created.group), epoch: number(created.epoch), joinEpoch: 0, cursor: 0, members: [this.deviceId] }; }
         const payload = validatePayload({ type: "task.details", taskId: command.id, channel: "WORK", messageId: command.id, title: command.title, description: command.description }, command.id, "WORK", command.id);
         const group = this.group(state, command.id, "WORK"); const encrypted = this.rust({ op: "group.encrypt", identity: this.identity(state), group_id: groupId(command.id, "WORK"), group: group.blob, plaintext: base64(utf8(JSON.stringify(payload))), aad: messageAad(command.id, "WORK", command.id) }); group.blob = string(encrypted.group);
-        state.messages[command.id] = { payload, ciphertext: string(encrypted.message), epoch: number(encrypted.epoch), sequence: null, senderDevice: this.deviceId, senderUserId: this.userId, status: "pending" };
+        state.messages[command.id] = { payload, ciphertext: string(encrypted.message), epoch: number(encrypted.epoch), sequence: null, senderDevice: this.deviceId, senderUserId: this.userId, status: "pending", at: new Date().toISOString() };
         return this.stage(state, { id: command.id, kind: "task", taskId: command.id, method: "POST", path: "/api/v1/tasks", status: "prepared", body: { id: command.id, encryptedPayload: encrypted.message, priority: command.priority, dueAt: command.dueAt, idempotencyKey: command.id, timeZone: "Asia/Damascus" } });
       }
       case "group.join": {
@@ -192,7 +192,7 @@ export class OperationalRuntime {
         const payload = validatePayload(command.payload, command.payload.taskId, command.payload.channel, command.payload.messageId); if (state.outbox[payload.messageId]) { if (JSON.stringify(state.messages[payload.messageId]?.payload) !== JSON.stringify(payload)) throw new Error("Message ID is already bound to different plaintext; reconcile the original before composing a new message"); return state.outbox[payload.messageId]; }
         const group = this.group(state, payload.taskId, payload.channel); if (group.pending || group.blocked || Object.values(state.outbox).some(row => row.taskId === payload.taskId && row.channel === payload.channel && row.status !== "accepted" && row.status !== "rejected")) throw new Error("Reconcile pending channel writes before encrypting again");
         const encrypted = this.rust({ op: "group.encrypt", identity: this.identity(state), group_id: groupId(payload.taskId, payload.channel), group: group.blob, plaintext: base64(utf8(JSON.stringify(payload))), aad: messageAad(payload.taskId, payload.channel, payload.messageId) }); if (number(encrypted.epoch) !== group.epoch) throw new Error("Encryption epoch mismatch"); group.blob = string(encrypted.group);
-        state.messages[payload.messageId] = { payload, senderDevice: this.deviceId, senderUserId: this.userId, sequence: null, status: "pending", ciphertext: string(encrypted.message), epoch: group.epoch };
+        state.messages[payload.messageId] = { payload, senderDevice: this.deviceId, senderUserId: this.userId, sequence: null, status: "pending", ciphertext: string(encrypted.message), epoch: group.epoch, at: new Date().toISOString() };
         let path = `/api/v1/tasks/${payload.taskId}/packets`; let body: Record<string, unknown> = { channel: payload.channel, kind: "application", epoch: group.epoch, sequence: 0, ciphertextBase64: encrypted.message, idempotencyKey: payload.messageId };
         if (payload.type === "task.decision") { path = `/api/v1/tasks/${payload.taskId}/transition`; body = { phase: payload.phase, expectedRevision: payload.expectedRevision, encryptedReason: encrypted.message, epoch: group.epoch, idempotencyKey: payload.messageId }; }
         if (payload.type === "obstacle.details") { path = `/api/v1/tasks/${payload.taskId}/obstacles`; body = { id: payload.obstacleId, encryptedDescription: encrypted.message, severity: payload.severity, followUpAt: payload.followUpAt, responsibleId: payload.responsibleId, epoch: group.epoch }; }
@@ -202,7 +202,8 @@ export class OperationalRuntime {
         return this.stage(state, { id: payload.messageId, kind: "packet", method: "POST", taskId: payload.taskId, channel: payload.channel, path, body, status: "prepared" });
       }
       case "packet.receive": {
-        const group = this.group(state, command.taskId, command.channel); const packet = command.packet; const inboxKey = `${groupId(command.taskId, command.channel)}:${packet.sequence}`;
+        // The server time is display metadata only; it is stripped so replay comparison covers the authenticated transport fields.
+        const { createdAt, ...packet } = command.packet; const group = this.group(state, command.taskId, command.channel); const inboxKey = `${groupId(command.taskId, command.channel)}:${packet.sequence}`;
         if (state.inbox[inboxKey]) { if (JSON.stringify(state.inbox[inboxKey]) !== JSON.stringify(packet)) throw new Error("Packet replay mismatch"); return null; }
         if (packet.sequence !== group.cursor + 1) throw new Error("Packet cursor gap");
         if (packet.epoch >= group.joinEpoch) {
@@ -212,7 +213,7 @@ export class OperationalRuntime {
             const result = this.rust({ op: "group.process", identity: this.identity(state), group_id: groupId(command.taskId, command.channel), group: group.blob, message: packet.ciphertextBase64, expected_aad: messageAad(command.taskId, command.channel, packet.messageId) });
             const accepted = acceptApplicationResult(result, packet, command.taskId, command.channel, this.deviceId, this.userId, state.messages[packet.messageId]);
             await this.domainProof(accepted.message, packet);
-            group.blob = accepted.group; state.messages[packet.messageId] = accepted.message; delete group.blocked;
+            group.blob = accepted.group; state.messages[packet.messageId] = { ...accepted.message, at: accepted.message.at ?? createdAt }; delete group.blocked;
           } catch {
             // Persist only the original blob + an explicit blocked cipher record. No cursor/epoch advance.
             group.blocked = { packet, reason: "application_authentication_or_type_rejected" }; return { blocked: true };

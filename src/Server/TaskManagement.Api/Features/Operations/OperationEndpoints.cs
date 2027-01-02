@@ -24,7 +24,7 @@ public static class OperationEndpoints
         g.MapGet("/expenses/{id:guid}/events",async(Guid taskId,Guid id,HttpContext h,OperationRepository r,CancellationToken ct)=>Results.Ok(await r.ExpenseEvents(Actor.From(h.User),taskId,id,ct)));
         g.MapPost("/expenses",async(Guid taskId,ExpenseRequest q,HttpContext h,OperationRepository r,CancellationToken ct)=>Results.Ok(await r.AddExpense(Actor.From(h.User),taskId,q,ct)));
         g.MapPost("/expenses/{id:guid}/state",async(Guid taskId,Guid id,ExpenseStateRequest q,HttpContext h,OperationRepository r,CancellationToken ct)=>{await r.ExpenseState(Actor.From(h.User),taskId,id,q,ct);return Results.NoContent();});
-        routes.MapGet("/api/v1/notifications",async(long? after,HttpContext h,OperationRepository r,CancellationToken ct)=>Results.Ok(await r.Notifications(Actor.From(h.User),after??0,ct))).RequireAuthorization();
+        routes.MapGet("/api/v1/notifications",async(long? after,bool? latest,HttpContext h,OperationRepository r,CancellationToken ct)=>Results.Ok(await r.Notifications(Actor.From(h.User),after??0,ct,latest==true))).RequireAuthorization();
         return routes;
     }
 }
@@ -87,9 +87,10 @@ public sealed class OperationRepository(DatabaseSession db,TaskRepository tasks)
             else {await Channel(c,tx,task,"FINANCE",true,ct);await using var epoch=new NpgsqlCommand("SELECT epoch FROM core.channel WHERE task_id=@task AND kind='FINANCE' FOR UPDATE",c,tx);epoch.Parameters.AddWithValue("task",task);if((long)(await epoch.ExecuteScalarAsync(ct))! !=q.Epoch)throw new ApiFailure(409,"channel_frozen_or_stale_epoch");}
             await using var cmd=new NpgsqlCommand("UPDATE core.expense SET state=@state,revision=revision+1,approved_by=CASE WHEN @state='approved' THEN @u ELSE approved_by END WHERE id=@id; INSERT INTO core.expense_event(id,expense_id,actor_id,from_state,to_state,sealed_reason,revision) VALUES(@event,@id,@u,@from,@state,@reason,@rev)",c,tx);cmd.Parameters.AddWithValue("state",q.State);cmd.Parameters.AddWithValue("u",a.UserId);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("event",eventId);cmd.Parameters.AddWithValue("from",from);cmd.Parameters.AddWithValue("reason",NpgsqlDbType.Bytea,reason??(object)DBNull.Value);cmd.Parameters.AddWithValue("rev",rev+1);await cmd.ExecuteNonQueryAsync(ct);await DatabaseSession.Audit(c,tx,a,"expense."+q.State,task,ct);return true;},ct);
     }
-    public Task<object> Notifications(Actor a,long after,CancellationToken ct)
+    public Task<object> Notifications(Actor a,long after,CancellationToken ct,bool latest=false)
     {
-        if(after<0)throw new ApiFailure(400,"invalid_cursor");return db.Run<object>(a,async(c,tx)=>{await using var cmd=new NpgsqlCommand("SELECT id,task_id,created_at FROM jobs.outbox WHERE id>@after ORDER BY id LIMIT 100",c,tx);cmd.Parameters.AddWithValue("after",after);await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct))items.Add(new{id=rd.GetInt64(0),taskId=rd.IsDBNull(1)?(Guid?)null:rd.GetGuid(1),createdAt=rd.GetDateTime(2),message="لديك تحديث جديد"});return new{items};},ct);
+        // latest=true returns the newest window (newest first) for the notification centre; otherwise pages forward from a cursor.
+        if(after<0||latest&&after>0)throw new ApiFailure(400,"invalid_cursor");return db.Run<object>(a,async(c,tx)=>{await using var cmd=new NpgsqlCommand(latest?"SELECT id,task_id,created_at FROM jobs.outbox ORDER BY id DESC LIMIT 50":"SELECT id,task_id,created_at FROM jobs.outbox WHERE id>@after ORDER BY id LIMIT 100",c,tx);cmd.Parameters.AddWithValue("after",after);await using var rd=await cmd.ExecuteReaderAsync(ct);var items=new List<object>();while(await rd.ReadAsync(ct))items.Add(new{id=rd.GetInt64(0),taskId=rd.IsDBNull(1)?(Guid?)null:rd.GetGuid(1),createdAt=rd.GetDateTime(2),message="لديك تحديث جديد"});return new{items};},ct);
     }
     private static async Task FinancePacket(NpgsqlConnection c,NpgsqlTransaction tx,Guid task,Guid key,long epoch,byte[] bytes,bool decision,CancellationToken ct)
     {

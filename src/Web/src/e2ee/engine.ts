@@ -108,6 +108,8 @@ export class EncryptedEngine {
     return input.id;
   }
   async send(payload: Payload) { const view = await this.sync(payload.taskId, payload.channel); if (view.frozen || view.blocked) throw new Error("Channel is frozen or has a blocked packet; reconcile before writing"); const row = await this.worker.operational<Outbox>({ op: "packet.prepare", payload }); await this.flush(row); return this.read(payload.taskId, payload.channel); }
+  /** One synchronisation, then several packets in order (used for bounded delivery receipts). Stops at the first failure. */
+  async sendBatch(taskId: string, channel: Channel, payloads: Payload[]) { if (!payloads.length) return this.read(taskId, channel); const view = await this.sync(taskId, channel); if (view.frozen || view.blocked || view.pending) throw new Error("Channel is frozen or has a blocked packet; reconcile before writing"); for (const payload of payloads) { if (payload.taskId !== taskId || payload.channel !== channel) throw new Error("Batch scope mismatch"); const row = await this.worker.operational<Outbox>({ op: "packet.prepare", payload }); await this.flush(row); } return this.read(taskId, channel); }
   async addDevices(taskId: string, channel: Channel, devices: string[], writers: string[]) {
     let view = await this.sync(taskId, channel); if (view.pending) { const pending = view.outbox.find(row => row.id === view.pending); if (!pending) throw new Error("Pending membership missing"); await this.flush(pending); view = await this.sync(taskId, channel); } const add: string[] = [];
     for (const deviceId of devices.filter(id => !view.members.includes(id))) { const claimId = await this.worker.operational<{ id: string }>({ op: "claim.id", taskId, channel, deviceId }); const result = await this.api.request(`/api/v1/tasks/${taskId}/channels/${channel}/key-packages/${deviceId}/claim`, { method: "POST", body: { idempotencyKey: claimId.id } }); if (!isRecord(result) || typeof result.package !== "string") throw new Error("Approved device key package required"); add.push(result.package); }
@@ -127,8 +129,8 @@ export class EncryptedEngine {
   async transition(taskId: string, phase: number, expectedRevision: number, reason: string, messageId: string) {
     await this.send({ type: "task.decision", taskId, channel: "WORK", messageId, phase, expectedRevision, reason });
   }
-  async assign(taskId: string, expectedRevision: number, members: string[], finance: Record<string, string>) {
-    const row = await this.worker.operational<Outbox>({ op: "http.stage", id: crypto.randomUUID(), path: `/api/v1/tasks/${taskId}/assign`, body: { expectedRevision, members } }); await this.flush(row);
+  async assign(taskId: string, expectedRevision: number, members: string[], finance: Record<string, string>, leadUserId?: string) {
+    const row = await this.worker.operational<Outbox>({ op: "http.stage", id: crypto.randomUUID(), path: `/api/v1/tasks/${taskId}/assign`, body: { expectedRevision, members, ...(leadUserId ? { leadUserId } : {}) } }); await this.flush(row);
     if (permitted(this.session, "finance.manage")) for (const userId of members) { const access = finance[userId] ?? "none"; const permission = await this.worker.operational<Outbox>({ op: "http.stage", id: crypto.randomUUID(), method: "PUT", path: `/api/v1/tasks/${taskId}/members/${userId}/finance`, body: { access } }); await this.flush(permission); }
     await this.membershipFromServer(taskId);
   }

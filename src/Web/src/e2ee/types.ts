@@ -9,12 +9,16 @@ export type Payload = { type: "task.details"; taskId: string; channel: "WORK"; m
   | { type: "obstacle.resolution"; taskId: string; channel: "WORK"; messageId: string; obstacleId: string; expectedRevision: number; resolution: string }
   | { type: "expense.details"; taskId: string; channel: "FINANCE"; messageId: string; expenseId: string; amount: string; currency: string; beneficiary: string }
   | { type: "expense.invoice"; taskId: string; channel: "FINANCE"; messageId: string; expenseId: string; attachment: AttachmentMetadata }
-  | { type: "expense.decision"; taskId: string; channel: "FINANCE"; messageId: string; expenseId: string; expectedRevision: number; state: string; reason: string };
+  | { type: "expense.decision"; taskId: string; channel: "FINANCE"; messageId: string; expenseId: string; expectedRevision: number; state: string; reason: string }
+  /** Device delivery receipt (shared with Android DeliveryRules). Means "decrypted and stored on an authorised device", never "read". */
+  | { type: "message.receipt"; taskId: string; channel: Channel; messageId: string; targetMessageId: string; targetSenderDevice: string; recipientDevice: string; recipientUser: string };
 export type AttachmentMetadata = { id: string; name: string; mime: string; size: number; key: string };
 export type Outbox = { id: string; kind: "http" | "membership" | "packet" | "task" | "attachment"; operation?: "credential-renewal"; path: string; method: "POST" | "PUT"; body: Record<string, unknown>; taskId?: string; channel?: Channel; status: "prepared" | "uncertain" | "accepted" | "rejected"; error?: string };
 export type Packet = { id: string; messageId: string; epoch: number; sequence: number; ciphertextBase64: string; senderDevice: string };
+export type TransportPacket = Packet & { createdAt?: string };
 export type Commit = { id: string; baseEpoch: number; epoch: number; commit: string; devices: string[]; writers: string[]; senderDevice: string };
-export type Message = { payload: Payload; senderDevice: string; senderUserId: string; sequence: number | null; status: "pending" | "uncertain" | "sent" | "received" | "rejected"; ciphertext: string; epoch: number };
+/** `at` is display-only time: the server-observed packet time (not MLS-authenticated) or local compose time for own messages. */
+export type Message = { payload: Payload; senderDevice: string; senderUserId: string; sequence: number | null; status: "pending" | "uncertain" | "sent" | "received" | "rejected"; ciphertext: string; epoch: number; at?: string };
 export type Group = { blob: string; epoch: number; joinEpoch: number; cursor: number; members: string[]; pending?: string; removed?: boolean; blocked?: { packet: Packet; reason: string }; quarantined?: number };
 export type VerifiedMember = { device_id: string; user_id: string; username: string; admin: boolean; managed: boolean };
 export type DurableState = { version: 1; revision: number; identity?: string; mlsPublicKey?: string; credential?: string; authority?: { secret: string; publicKey: string }; pin?: { publicKey: string; fingerprint: string }; revocationSequence: number; revoked: string[]; groups: Record<string, Group>; outbox: Record<string, Outbox>; inbox: Record<string, Packet>; messages: Record<string, Message>; claims: Record<string, string>; backupCodes?: string[]; archives?: Record<string, import("../crypto/clientBackup").HistoricalArchive>; files: Record<string, { metadata: AttachmentMetadata; epoch: number; plaintextHash: string }> };
@@ -43,7 +47,7 @@ export type OperationalCommand = { op: "status" }
   | { op: "group.renewCredential"; taskId: string; channel: Channel; credential: string; devices: string[]; writers: string[] }
   | { op: "group.receiveCommit"; taskId: string; channel: Channel; commit: Commit }
   | { op: "packet.prepare"; payload: Payload; expenseRevision?: number }
-  | { op: "packet.receive"; taskId: string; channel: Channel; packet: Packet }
+  | { op: "packet.receive"; taskId: string; channel: Channel; packet: TransportPacket }
   | { op: "packet.quarantine"; taskId: string; channel: Channel; sequence: number }
   | { op: "group.read"; taskId: string; channel: Channel }
   | { op: "attachment.seal"; taskId: string; channel: Channel; id: string; name: string; bytes: ArrayBuffer; expenseId?: string }

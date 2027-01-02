@@ -8,16 +8,48 @@ namespace TaskManagement.Api.Features.Tasks;
 
 public sealed class TaskRepository(DatabaseSession db)
 {
-    public Task<TaskPage> ListAsync(Actor actor, int limit, DateTimeOffset? due, Guid? after, TaskPhase? phase, CancellationToken ct) => db.Run(actor, async (c, tx) =>
+    public Task<TaskPage> ListAsync(Actor actor, int limit, DateTimeOffset? due, Guid? after, TaskPhase? phase, CancellationToken ct) => ListAsync(actor, new TaskListQuery(limit, due, after, phase), ct);
+
+    public Task<TaskPage> ListAsync(Actor actor, TaskListQuery q, CancellationToken ct) => db.Run(actor, async (c, tx) =>
     {
-        await using var cmd = new NpgsqlCommand("SELECT id,public_reference,phase::text,priority,due_at,revision,owner_id FROM core.task WHERE (@phase IS NULL OR phase::text=@phase) AND (@due IS NULL OR (due_at,id)>(@due,@after)) ORDER BY due_at,id LIMIT @limit", c, tx);
-        cmd.Parameters.AddWithValue("phase", NpgsqlDbType.Text, phase?.ToString().ToLowerInvariant() ?? (object)DBNull.Value);
-        cmd.Parameters.AddWithValue("due", NpgsqlDbType.TimestampTz, due?.UtcDateTime ?? (object)DBNull.Value);
-        cmd.Parameters.AddWithValue("after", after ?? Guid.Empty); cmd.Parameters.AddWithValue("limit", limit + 1);
+        // Only public metadata is filtered server-side; encrypted titles are searched locally by authorised clients.
+        await using var cmd = new NpgsqlCommand($$"""
+            SELECT id,public_reference,phase::text,priority,due_at,revision,owner_id,changed_at,
+              (SELECT m.person_id FROM core.task_member m WHERE m.task_id=t.id AND m.lead AND m.removed_at IS NULL LIMIT 1),
+              ARRAY(SELECT m.person_id FROM core.task_member m WHERE m.task_id=t.id AND m.removed_at IS NULL ORDER BY m.lead DESC,m.person_id LIMIT 8),
+              (SELECT count(*) FROM core.task_member m WHERE m.task_id=t.id AND m.removed_at IS NULL)::int
+            FROM core.task t
+            WHERE (@phase IS NULL OR phase::text=@phase)
+              AND (@priority IS NULL OR priority=@priority)
+              AND (@q IS NULL OR public_reference ILIKE '%'||@q||'%' ESCAPE '\')
+              AND (@from IS NULL OR due_at>=@from) AND (@to IS NULL OR due_at<@to)
+              AND (@view IS NULL
+                OR (@view='active' AND phase='active')
+                OR (@view='dueToday' AND (due_at AT TIME ZONE 'Asia/Damascus')::date=(now() AT TIME ZONE 'Asia/Damascus')::date AND phase NOT IN ('closed','cancelled'))
+                OR (@view='overdue' AND due_at<now() AND phase NOT IN ('closed','cancelled'))
+                OR (@view='awaitingReceipt' AND phase IN('assigned','active') AND EXISTS(SELECT 1 FROM core.task_member m WHERE m.task_id=t.id AND m.removed_at IS NULL AND m.acknowledged_at IS NULL))
+                OR (@view='awaitingReview' AND phase='review')
+                OR (@view='open' AND phase NOT IN ('closed','cancelled')))
+              AND (@due IS NULL OR (due_at,id) {{(q.Descending ? "<" : ">")}} (@due,@after))
+            ORDER BY {{(q.Descending ? "due_at DESC,id DESC" : "due_at,id")}} LIMIT @limit
+            """, c, tx);
+        cmd.Parameters.AddWithValue("phase", NpgsqlDbType.Text, q.Phase?.ToString().ToLowerInvariant() ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("priority", NpgsqlDbType.Integer, q.Priority.HasValue ? (int)q.Priority.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("q", NpgsqlDbType.Text, q.Search is { Length: > 0 } text ? text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") : DBNull.Value);
+        cmd.Parameters.AddWithValue("from", NpgsqlDbType.TimestampTz, q.From?.UtcDateTime ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("to", NpgsqlDbType.TimestampTz, q.To?.UtcDateTime ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("view", NpgsqlDbType.Text, q.View ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("due", NpgsqlDbType.TimestampTz, q.AfterDueAt?.UtcDateTime ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("after", q.AfterId ?? Guid.Empty); cmd.Parameters.AddWithValue("limit", q.Limit + 1);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var rows = new List<TaskListItem>();
-        while (await reader.ReadAsync(ct)) rows.Add(Read(reader));
-        var more = rows.Count > limit;
+        while (await reader.ReadAsync(ct)) rows.Add(Read(reader) with
+        {
+            UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(7), DateTimeKind.Utc)),
+            LeadId = reader.IsDBNull(8) ? null : reader.GetGuid(8),
+            Members = reader.GetFieldValue<Guid[]>(9), MemberCount = reader.GetInt32(10)
+        });
+        var more = rows.Count > q.Limit;
         if (more) rows.RemoveAt(rows.Count - 1);
         return new TaskPage(rows, more ? new(rows[^1].DueAt, rows[^1].Id) : null);
     }, ct);
@@ -62,8 +94,8 @@ public sealed class TaskRepository(DatabaseSession db)
             }
             var id = r.ClientGeneratedId ?? Guid.CreateVersion7();
             if(id==Guid.Empty)throw new ApiFailure(400,"invalid_task_id");
-            await using var cmd = new NpgsqlCommand("INSERT INTO core.task(id,public_reference,encrypted_payload,priority,due_at,time_zone,owner_id) VALUES(@id,@ref,@payload,@p,@due,@zone,@u)", c, tx);
-            cmd.Parameters.AddWithValue("id", id); cmd.Parameters.AddWithValue("ref", $"T-{DateTime.UtcNow:yyyy}-{id:N}"); cmd.Parameters.AddWithValue("payload", payload);
+            await using var cmd = new NpgsqlCommand("INSERT INTO core.task(id,public_reference,encrypted_payload,priority,due_at,time_zone,owner_id) VALUES(@id,'T-'||to_char(now() AT TIME ZONE 'Asia/Damascus','YYYY')||'-'||lpad(nextval('core.task_reference_seq')::text,6,'0'),@payload,@p,@due,@zone,@u)", c, tx);
+            cmd.Parameters.AddWithValue("id", id); cmd.Parameters.AddWithValue("payload", payload);
             cmd.Parameters.AddWithValue("p", (short)r.Priority); cmd.Parameters.AddWithValue("due", r.DueAt.UtcDateTime); cmd.Parameters.AddWithValue("zone", r.TimeZone); cmd.Parameters.AddWithValue("u", a.UserId);
             await cmd.ExecuteNonQueryAsync(ct);
             await using var channels = new NpgsqlCommand("INSERT INTO core.channel(task_id,kind) SELECT @id,unnest(ARRAY['WORK','CHAT','FINANCE','RESTRICTED']); INSERT INTO core.idempotency(actor_id,key,operation,request_hash,entity_id) VALUES(@u,@key,'task.create',@hash,@id)", c, tx);
@@ -157,9 +189,9 @@ public sealed class TaskRepository(DatabaseSession db)
     public Task<object> PacketsAsync(Actor a,Guid id,string channel,long after,int limit,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>
     {
         await Get(c,tx,id,false,ct);
-        await using var cmd=new NpgsqlCommand("SELECT id,epoch,sequence_no,sealed_payload,idempotency_key,sender_device FROM core.packet WHERE task_id=@id AND channel=@ch AND sequence_no>@after ORDER BY sequence_no LIMIT @limit",c,tx);
+        await using var cmd=new NpgsqlCommand("SELECT id,epoch,sequence_no,sealed_payload,idempotency_key,sender_device,created_at FROM core.packet WHERE task_id=@id AND channel=@ch AND sequence_no>@after ORDER BY sequence_no LIMIT @limit",c,tx);
         cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("ch",channel);cmd.Parameters.AddWithValue("after",after);cmd.Parameters.AddWithValue("limit",limit);
-        await using var rd=await cmd.ExecuteReaderAsync(ct);var rows=new List<object>();while(await rd.ReadAsync(ct)) rows.Add(new{id=rd.GetGuid(0),epoch=rd.GetInt64(1),sequence=rd.GetInt64(2),ciphertextBase64=Convert.ToBase64String(rd.GetFieldValue<byte[]>(3)),messageId=rd.GetGuid(4),senderDevice=rd.GetGuid(5)});return new{items=rows};
+        await using var rd=await cmd.ExecuteReaderAsync(ct);var rows=new List<object>();while(await rd.ReadAsync(ct)) rows.Add(new{id=rd.GetGuid(0),epoch=rd.GetInt64(1),sequence=rd.GetInt64(2),ciphertextBase64=Convert.ToBase64String(rd.GetFieldValue<byte[]>(3)),messageId=rd.GetGuid(4),senderDevice=rd.GetGuid(5),createdAt=rd.GetDateTime(6)});return new{items=rows};
     },ct);
     public Task<object> DashboardAsync(Actor a,CancellationToken ct)=>db.Run<object>(a,async(c,tx)=>
     {
