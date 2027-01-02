@@ -1,0 +1,2 @@
+f6683d39041da97b84dcf3a91bb8883aacaef4ddb46e2d0e4e1e39c8b838bbec  sbom/web-npm-cyclonedx.json
+6e07579a462c4b4aa770105ff7c59af32906e51203e63702f3022ca5a4aae976  sbom/server-nuget-transitive.txt

@@ -1,0 +1,20 @@
+  Wiederherzustellende Projekte werden ermittelt...
+  Alle Projekte sind für die Wiederherstellung auf dem neuesten Stand.
+Das Projekt "TaskManagement.Api" enthält die folgenden Paketverweise.
+   [net10.0]: 
+   Paket oberster Ebene                                 Angefordert   Aufgelöst
+   > BouncyCastle.Cryptography                          2.6.2         2.6.2    
+   > Microsoft.AspNetCore.Authentication.JwtBearer      10.0.0        10.0.0   
+   > Microsoft.AspNetCore.OpenApi                       10.0.0        10.0.0   
+   > Microsoft.OpenApi                                  2.7.5         2.7.5    
+   > Npgsql                                             10.0.0        10.0.0   
+
+   Transitives Paket                                      Aufgelöst
+   > Microsoft.IdentityModel.Abstractions                 8.0.1    
+   > Microsoft.IdentityModel.JsonWebTokens                8.0.1    
+   > Microsoft.IdentityModel.Logging                      8.0.1    
+   > Microsoft.IdentityModel.Protocols                    8.0.1    
+   > Microsoft.IdentityModel.Protocols.OpenIdConnect      8.0.1    
+   > Microsoft.IdentityModel.Tokens                       8.0.1    
+   > System.IdentityModel.Tokens.Jwt                      8.0.1    
+
