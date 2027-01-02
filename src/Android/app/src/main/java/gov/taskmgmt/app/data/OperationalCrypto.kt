@@ -29,7 +29,9 @@ val ConversationEvents = setOf("message.receipt", "chat.edit", "chat.delete", "c
 data class ObstacleView(val id: String, val severity: Int, val revision: Long, val resolved: Boolean, val description: String?, val resolution: String?, val canResolve: Boolean = false)
 
 /** Rust owns all MLS cryptography. SQLite commits the entire sealed snapshot before any transmit.
- * No RESTRICTED, local authority secret, plaintext disk cache, or automatic trust-on-first-use. */
+ * The principal still establishes the immutable root explicitly; already-approved
+ * employee/manager devices pin that published root automatically and never receive
+ * or generate a private authority key. */
 class OperationalCrypto(private val vault: EncryptedVault, private val files: PrivateFiles? = null, private val recovery: ContentRecovery? = null, private val tokenProvider: (suspend () -> String)? = null) {
     companion object {
         const val sharedObstaclePayloads = true // API019 + shared Web obstacle.details/resolution confirmed.
@@ -76,7 +78,8 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
         when { field(s, "certified") == "true" && array(s, "packages").any { field(it.jsonObject, "attempted") == "true" && field(it.jsonObject, "published") != "true" } -> "Verified certificate / pinned authority; package publication outcome uncertain (existing groups only)"
             field(s, "certified") == "true" -> "Verified certificate / pinned authority"
             field(s, "candidate") == null -> "Organization root not established by the primary Web device"
-            field(s, "pinned") == null -> "Compare fingerprint through a trusted channel, then explicitly pin"
+            field(s, "pinned") == null && b.actor.role == "principal" -> "Compare fingerprint through a trusted channel, then explicitly pin"
+            field(s, "pinned") == null -> "Published organization root will be pinned automatically"
             else -> "Pending principal approval of this device's MLS identity" }, field(s, "certified") == "true",
         obj(s, "creates").filterValues { field(it.jsonObject, "status") != "complete" }.keys.toList(),
         verificationCode = field(s, "mlsPublicKey")?.let { localKey ->
@@ -101,6 +104,7 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
             val pin = field(s, "pinned")
             require(pin == null || MessageDigest.isEqual(bytes(pin), bytes(candidate))) { "Organization authority changed. Enrollment is blocked." }
             s["candidate"] = JsonPrimitive(candidate)
+            if (pin == null && b.actor.role != "principal") s["pinned"] = JsonPrimitive(candidate)
         }
         val credential = field(remote, "credential")
         s["certified"] = JsonPrimitive(false)

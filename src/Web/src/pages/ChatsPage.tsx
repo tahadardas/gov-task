@@ -43,7 +43,15 @@ export function ChatsPage() {
   const rows = lastRows.current;
   const previews = usePreviews(rows);
   const { titles } = useTaskTitles(engine, session ? `${session.userId}:${session.deviceId}` : "", rows.map(row => row.taskId), 6);
-  const selected = params.get("task"); const selectedRow = rows.find(row => row.taskId === selected && row.channel === "CHAT");
+  // URLs can be copied between browsers and older builds sometimes emitted UUIDs
+  // with different casing. Treat UUIDs as case-insensitive so a selected chat
+  // never silently falls back to the empty state after the list refreshes.
+  const selected = params.get("task")?.trim().toLowerCase() ?? null;
+  // The list entry is the source of truth for the selected task. The conversation
+  // view always reads its CHAT channel, while FINANCE entries navigate to the
+  // finance tab. Keeping the lookup independent from the display channel avoids
+  // a blank panel when the queue is refreshed during navigation.
+  const selectedRow = rows.find(row => row.taskId.toLowerCase() === selected);
   const unread = (row: ChannelRow) => row.channel === "CHAT" ? Math.max(0, row.lastSequence - (read[`${row.taskId}:${row.channel}`] ?? 0)) : 0;
   const shown = useMemo(() => rows.filter(row => {
     const archived = archivedPhases.includes(row.phase);
@@ -66,7 +74,7 @@ export function ChatsPage() {
         </div>
         {list.loading && !list.data ? <SkeletonRows rows={6} columns={1} /> : list.error ? <ErrorState error={list.error} retry={list.refresh} /> : !shown.length ? <EmptyState title={filter === "archived" ? "لا توجد محادثات مؤرشفة" : "لا توجد محادثات"} icon={filter === "archived" ? <Archive /> : <MessagesSquare />}><p className="subtle">تظهر هنا محادثات المهمات التي يملك جهازك عضويتها.</p></EmptyState> :
           <ul className="conv-list">{shown.map(row => {
-            const count = unread(row); const finance = row.channel === "FINANCE"; const active = row.taskId === selected && !finance;
+            const count = unread(row); const finance = row.channel === "FINANCE"; const active = row.taskId.toLowerCase() === selected && !finance;
             const body = <>
               <span className={`avatar ${finance ? "finance" : ""}`} aria-hidden="true">{finance ? <Wallet size={18} /> : initials(name(row))}</span>
               <span className="grow stack-sm conv-item-body">

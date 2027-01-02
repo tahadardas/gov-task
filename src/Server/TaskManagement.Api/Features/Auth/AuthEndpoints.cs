@@ -8,6 +8,7 @@ namespace TaskManagement.Api.Features.Auth;
 public sealed record LoginRequest(string UserName,string Password,Guid DeviceId,string Totp,Guid ChallengeId,string DeviceSignature,string Client="web",string? BackupCode = null);
 public sealed record ProvisionUserRequest(string UserName,string DisplayName,string Password,string Role,string TotpSecret,Guid DeviceId,string DevicePublicKey);
 public sealed record ApproveDeviceRequest(Guid UserId,Guid DeviceId,string DevicePublicKey);
+public sealed record DeviceMetadataRequest(string Platform,string DeviceType,string? Manufacturer,string? Model,string? OsName,string? OsVersion,string? AppVersion,string? BrowserName,string? BrowserVersion);
 public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder routes)
@@ -45,6 +46,7 @@ public static class AuthEndpoints
         g.MapPost("/users",async(ProvisionUserRequest q,HttpContext h,IdentityService s,CancellationToken ct)=>Results.Created("/api/v1/auth/users",new{id=await s.Provision(q,Actor.From(h.User),false,ct)})).RequireAuthorization("users.manage");
         g.MapPost("/devices/approve",async(ApproveDeviceRequest q,HttpContext h,IdentityService s,CancellationToken ct)=>{await s.Approve(Actor.From(h.User),q,ct);return Results.NoContent();}).RequireAuthorization("devices.manage");
         g.MapGet("/devices",async(HttpContext h,IdentityService s,PermissionService p,CancellationToken ct)=>{var a=Actor.From(h.User);return Results.Ok(await s.Devices(a,ct,await p.Has(a,"devices.manage",ct)));}).RequireAuthorization();
+        g.MapPost("/devices/metadata",async(DeviceMetadataRequest q,HttpContext h,IdentityService s,CancellationToken ct)=>{await s.UpdateDeviceMetadata(Actor.From(h.User),q,ct);return Results.NoContent();}).RequireAuthorization();
         g.MapDelete("/devices/{id:guid}",async(Guid id,HttpContext h,IdentityService s,PermissionService p,CancellationToken ct)=>{var a=Actor.From(h.User);await s.Revoke(a,id,ct,await p.Has(a,"devices.manage",ct));return Results.NoContent();}).RequireAuthorization();
         g.MapPut("/users/{id:guid}/enabled",async(Guid id,EnabledRequest q,HttpContext h,IdentityService s,CancellationToken ct)=>{await s.Enable(Actor.From(h.User),id,q.Enabled,ct);return Results.NoContent();}).RequireAuthorization("users.manage");
         g.MapPost("/password",async(ChangePasswordRequest q,HttpContext h,IdentityService s,CancellationToken ct)=>{await s.ChangePassword(Actor.From(h.User),q,ct);await h.SignOutAsync("web");return Results.NoContent();}).RequireAuthorization();

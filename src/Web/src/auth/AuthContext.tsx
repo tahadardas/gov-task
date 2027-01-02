@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiClient, ApiError } from "../api/client";
 import { parseSession, type Session } from "../api/contracts";
-import { getDeviceIdentity, proveDevice } from "./device";
+import { collectWebDeviceMetadata, getDeviceIdentity, proveDevice } from "./device";
 
 type Auth = { api: ApiClient; session: Session | null; loading: boolean; error: unknown; refresh: () => void; login: (fields: { userName: string; password: string; totp: string; backupCode?: string }) => Promise<void>; logout: () => Promise<void> };
 const Context = createContext<Auth | null>(null);
@@ -44,6 +44,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [api, attempt]);
+  useEffect(() => {
+    if (!session) return;
+    void api.request("/api/v1/auth/devices/metadata", { method: "POST", body: collectWebDeviceMetadata() }).catch(() => undefined);
+  }, [api, session?.deviceId]);
   async function login(fields: { userName: string; password: string; totp: string; backupCode?: string }) {
     const identity = await getDeviceIdentity();
     const proof = await proveDevice(api, identity);

@@ -29,6 +29,7 @@ import { ToastProvider, useToast } from "./ui/Toast";
 import { resetTitleCache } from "./tasks/titles";
 import { Skeleton } from "./ui/Skeleton";
 import { errorMessage } from "./api/client";
+import { AppErrorBoundary } from "./components/AppErrorBoundary";
 
 function crumbsFor(route: Route): Crumb[] {
   const home: Crumb = { label: "الرئيسية", to: "/dashboard" };
@@ -85,5 +86,5 @@ function AuthenticatedApp() {
 }
 
 export default function App() {
-  return <ThemeProvider><ToastProvider><AuthProvider><E2EEProvider><AuthenticatedApp /></E2EEProvider></AuthProvider></ToastProvider></ThemeProvider>;
+  return <AppErrorBoundary><ThemeProvider><ToastProvider><AuthProvider><E2EEProvider><AuthenticatedApp /></E2EEProvider></AuthProvider></ToastProvider></ThemeProvider></AppErrorBoundary>;
 }

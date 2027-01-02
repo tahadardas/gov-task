@@ -26,6 +26,9 @@ export function useRoute() {
   function navigate(target: Target, options: { replace?: boolean } = {}) {
     if (options.replace) window.history.replaceState(null, "", target); else window.history.pushState(null, "", target);
     setState(read());
+    // Keep every mounted route consumer in sync when an in-app link changes
+    // only the query string. Native history methods do not emit popstate.
+    window.dispatchEvent(new PopStateEvent("popstate"));
     if (!options.replace) window.scrollTo({ top: 0 });
   }
   return { route: state.route, search: state.search, params: new URLSearchParams(state.search), navigate };

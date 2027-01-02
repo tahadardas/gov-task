@@ -1,6 +1,7 @@
 package gov.taskmgmt.app.data
 
 import java.time.Instant
+import android.os.Build
 import gov.taskmgmt.app.network.ApiException
 import gov.taskmgmt.app.network.LoginRequest
 import gov.taskmgmt.app.network.TaskApi
@@ -90,6 +91,16 @@ class TaskRepository(private val store: SessionStore) {
         }
         actor
     }
+    private fun deviceMetadata(): kotlinx.serialization.json.JsonObject {
+        val context = store.appContext
+        val type = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
+        val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+        return kotlinx.serialization.json.buildJsonObject {
+            put("platform", kotlinx.serialization.json.JsonPrimitive("android")); put("deviceType", kotlinx.serialization.json.JsonPrimitive(type)); put("manufacturer", kotlinx.serialization.json.JsonPrimitive(Build.MANUFACTURER.take(100))); put("model", kotlinx.serialization.json.JsonPrimitive(Build.MODEL.take(150))); put("osName", kotlinx.serialization.json.JsonPrimitive("Android")); put("osVersion", kotlinx.serialization.json.JsonPrimitive(Build.VERSION.RELEASE.take(64)));
+            if (!version.isNullOrBlank()) put("appVersion", kotlinx.serialization.json.JsonPrimitive(version.take(64)))
+        }
+    }
+    suspend fun publishDeviceMetadata() = active().let { TaskApi(it.server).postObject("/auth/devices/metadata", it.token, deviceMetadata()) }
     suspend fun enrollment() = active().let { crypto.enrollment(it.token) }
     suspend fun createContentArchive(key: ByteArray, confirmed: Boolean): String { me(); return crypto.createContentArchive(key, confirmed) }
     suspend fun stageContentArchive(uri: android.net.Uri) = withContext(Dispatchers.IO) { ContentRecovery(store.appContext).stageCiphertext(uri) }

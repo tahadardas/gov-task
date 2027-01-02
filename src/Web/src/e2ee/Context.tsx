@@ -14,6 +14,14 @@ export function E2EEProvider({ children }: { children: ReactNode }) {
     return () => { active = false; engine?.close(); worker?.close(); };
   }, [session?.userId, session?.deviceId, api]);
   useEffect(() => { if (session && value.engine) value.engine.updateSession(session); }, [session, value.engine]);
+  useEffect(() => {
+    if (!session || !value.engine) return;
+    const run = () => { if (document.visibilityState === "visible") void value.engine!.bootstrap().catch(() => undefined); };
+    void value.engine.bootstrap().catch(() => undefined);
+    const timer = window.setInterval(run, 30_000);
+    document.addEventListener("visibilitychange", run);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", run); };
+  }, [session?.userId, session?.deviceId, value.engine]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useE2EE() { return useContext(Context); }

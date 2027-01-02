@@ -94,7 +94,7 @@ fun StaffPanel(state: AppState, model: TaskViewModel) {
                 TextButton(onClick = { user = row["id"]!!.jsonPrimitive.content; name = row["displayName"]!!.jsonPrimitive.content; revision = row["revision"]!!.jsonPrimitive.content }) { Text("${row["displayName"]!!.jsonPrimitive.content} • ${row["role"]!!.jsonPrimitive.content}") }
             }
         }
-        if (actor.can("devices.manage")) { OutlinedButton(onClick = model::devices, enabled = !state.busy) { Text("تحميل الأجهزة الحقيقية") }; state.devices?.get("items")?.jsonArray?.forEach { Text(it.toString()) } }
+        if (actor.can("devices.manage")) { OutlinedButton(onClick = model::devices, enabled = !state.busy) { Text("تحميل معلومات الأجهزة") }; state.devices?.get("items")?.jsonArray?.forEach { item -> val row = item.jsonObject; val manufacturer = row["manufacturer"]?.jsonPrimitive?.contentOrNull; val modelName = row["model"]?.jsonPrimitive?.contentOrNull; val platform = row["platform"]?.jsonPrimitive?.contentOrNull ?: "unknown"; val type = row["deviceType"]?.jsonPrimitive?.contentOrNull ?: "unknown"; val os = row["osName"]?.jsonPrimitive?.contentOrNull; val osVersion = row["osVersion"]?.jsonPrimitive?.contentOrNull; Text(listOf(manufacturer, modelName, "$platform / $type", listOfNotNull(os, osVersion).joinToString(" ").takeIf { it.isNotBlank() }).filterNotNull().joinToString(" • "), style = MaterialTheme.typography.bodySmall) } }
         OutlinedTextField(user, { user = it }, label = { Text("UUID المستخدم الموجود") }, enabled = !state.busy)
         OutlinedTextField(name, { name = it }, label = { Text("اسم العرض") }, enabled = !state.busy)
         OutlinedTextField(revision, { revision = it }, label = { Text("المراجعة المتوقعة") }, enabled = !state.busy)

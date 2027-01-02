@@ -60,6 +60,7 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
     val state = mutable.asStateFlow()
     private var operation: Job? = null
     private var timeout: Job? = null
+    private var enrollmentJob: Job? = null
     private var epoch = 0L
 
     init { prepare() }
@@ -73,6 +74,7 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         epoch++
         operation?.cancel()
         timeout?.cancel()
+        enrollmentJob?.cancel()
         repository.forgetMemory()
         mutable.update { it.copy(contentHistory = null) }
         mutable.update { it.copy(signedIn = it.signedIn || repository.hasPersistedSession(),
@@ -265,6 +267,7 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         // Never retain stale counts or derive replacements from a partially loaded task page.
         mutable.update { it.copy(dashboard = null) }
         val identity = repository.me()
+        try { repository.publishDeviceMetadata() } catch (error: CancellationException) { throw error } catch (_: Exception) { /* inventory is best-effort; do not block the signed-in session */ }
         val page = repository.tasks()
         mutable.update { it.copy(identity = identity, tasks = page.items, nextCursor = page.nextCursor,
             selectedTask = it.selectedTask?.let { selected -> page.items.find { task -> task.id == selected.id } }) }
@@ -275,6 +278,23 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         loadTitles(page.items)
         if (mutable.value.names.isEmpty()) runCatching { repository.directory() }.getOrNull()?.let { names -> mutable.update { it.copy(names = names) } }
         runCatching { loadQueues() }
+        startEnrollmentAutomation()
+    }
+
+    /** Polls only the authenticated device's own enrollment status; no keys or codes are copied by staff. */
+    private fun startEnrollmentAutomation() {
+        if (enrollmentJob?.isActive == true) return
+        enrollmentJob = viewModelScope.launch {
+            repeat(60) {
+                if (!mutable.value.signedIn || mutable.value.locked) return@launch
+                val status = runCatching { repository.enrollment() }.getOrNull()
+                if (status != null) {
+                    mutable.update { it.copy(enrollment = status) }
+                    if (status.ready) return@launch
+                }
+                delay(10_000)
+            }
+        }
     }
     /**
      * Fills titles for the first visible tasks from their encrypted WORK channel, one at a time, in the background.
@@ -330,6 +350,7 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         refreshData()
     }
     fun logout() = runOperation {
+        enrollmentJob?.cancel()
         try { repository.logout() }
         finally { mutable.update { AppState(server = it.server, busy = true, deviceId = it.deviceId, publicKeySpki = it.publicKeySpki) } }
     }

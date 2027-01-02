@@ -36,13 +36,22 @@ export function CreateTaskDialog({ onClose }: { onClose: () => void }) {
   // Stable ids survive retries so an uncertain create is reconciled instead of duplicated.
   const ids = useRef({ task: crypto.randomUUID(), reminders: new Map<string, string>(), files: new Map<File, string>() });
   const stage = useRef<{ created?: boolean; assigned?: boolean; reminders: Set<string>; files: Set<File> }>({ reminders: new Set(), files: new Set() });
-  useEffect(() => { let active = true; if (!engine) { setReady(loading ? null : false); return; } engine.status().then(status => { if (active) setReady(status.enrolled && status.keyPackagesPublished >= 5); }).catch(() => { if (active) setReady(false); }); return () => { active = false; }; }, [engine, loading]);
+  useEffect(() => {
+    let active = true;
+    if (!engine) { setReady(loading ? null : false); return; }
+    engine.bootstrap().then(status => {
+      if (active) setReady(status.enrolled && status.keyPackagesPublished >= 5);
+    }).catch(() => {
+      engine.status().then(status => { if (active) setReady(status.enrolled && status.keyPackagesPublished >= 5); }).catch(() => { if (active) setReady(false); });
+    });
+    return () => { active = false; };
+  }, [engine, loading]);
   if (!session) return null;
   const canFinance = permitted(session, "finance.manage");
   const staff = (people ?? []).filter(person => person.id !== session.userId && (person.role === null || person.role === "employee" || person.role === "manager"));
   const update = (patch: Partial<TaskDraft> | ((current: TaskDraft) => Partial<TaskDraft>)) => { setDraft(current => ({ ...current, ...(typeof patch === "function" ? patch(current) : patch) })); setError(null); };
   const next = () => { const problem = validateStep(step, draft); if (problem) { setError(problem); return; } setStep(value => Math.min(value + 1, steps.length - 1)); };
-  const blocked = !permitted(session, "crypto.manage") ? "نشر عضوية المهمة المشفرة يتطلب الصلاحية crypto.manage." : ready === false ? "إنشاء مهمة يتطلب شهادة جهاز معتمدة وجذر ثقة متحققاً منه وخمس حزم مفاتيح منشورة." : null;
+  const blocked = !permitted(session, "crypto.manage") ? "نشر عضوية المهمة المشفرة يتطلب الصلاحية crypto.manage." : ready === null ? "جارٍ تهيئة هوية التشفير تلقائياً عند أول اعتماد للجهاز…" : ready === false ? "إنشاء مهمة يتطلب شهادة جهاز معتمدة وجذر ثقة متحققاً منه وخمس حزم مفاتيح منشورة." : null;
 
   async function save(assign: boolean) {
     for (let index = 0; index < steps.length - 1; index++) { const problem = validateStep(index, draft); if (problem) { setStep(index); setError(problem); return; } }
@@ -88,7 +97,7 @@ export function CreateTaskDialog({ onClose }: { onClose: () => void }) {
   </>;
 
   return <Dialog title="مهمة جديدة" onClose={onClose} size="lg" busy={Boolean(busy)} footer={footer}>
-    {blocked ? <div className="alert alert-warning"><span>{blocked} <Link to="/crypto" onNavigate={onClose}>إعداد هوية التشفير</Link></span></div> : <>
+    {blocked ? <div className="alert alert-warning"><span>{blocked}{ready !== null && <> <Link to="/crypto" onNavigate={onClose}>إعداد هوية التشفير</Link></>}</span></div> : <>
       <ol className="stepper" aria-label="خطوات إنشاء المهمة">{steps.map((label, index) => <li key={label} className={index === step ? "current" : index < step ? "done" : ""} aria-current={index === step ? "step" : undefined}>
         <button type="button" onClick={() => { if (index < step) setStep(index); }} disabled={index > step || Boolean(busy)}><span className="step-no">{index < step ? <Check size={14} aria-hidden="true" /> : index + 1}</span><span>{label}</span></button>
       </li>)}</ol>

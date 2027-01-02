@@ -1,6 +1,7 @@
 import { ApiClient, isRecord } from "../api/client";
 
 export type DeviceIdentity = { deviceId: string; privateKey: CryptoKey; publicKey: CryptoKey; publicKeySpki: string };
+export type DeviceMetadata = { platform: "web"; deviceType: "browser" | "desktop" | "phone" | "tablet"; manufacturer: string | null; model: string | null; osName: string | null; osVersion: string | null; appVersion: string | null; browserName: string | null; browserVersion: string | null };
 type StoredIdentity = Omit<DeviceIdentity, "publicKeySpki">;
 let identityPromise: Promise<DeviceIdentity> | null = null;
 const blocker = "تعذر إنشاء هوية جهاز آمنة. يلزم HTTPS وWebCrypto وIndexedDB مع السماح بالتخزين. تسجيل الدخول محظور.";
@@ -79,6 +80,17 @@ async function loadIdentity(): Promise<DeviceIdentity> {
 export function getDeviceIdentity(): Promise<DeviceIdentity> {
   if (!identityPromise) identityPromise = loadIdentity().catch(() => { identityPromise = null; throw new Error(blocker); });
   return identityPromise;
+}
+
+/** Reports non-sensitive browser capabilities without sending the raw user-agent. */
+export function collectWebDeviceMetadata(): DeviceMetadata {
+  const ua = navigator.userAgent;
+  const uaData = (navigator as Navigator & { userAgentData?: { model?: string; brands?: { brand: string; version: string }[] } }).userAgentData;
+  const android = /Android\s+([\d.]+)/i.exec(ua); const ios = /(?:iPhone OS|CPU OS)\s+([\d_]+)/i.exec(ua);
+  const os = android ? ["Android", android[1]] : ios ? ["iOS", ios[1].replace(/_/g, ".")] : /Windows NT\s+([\d.]+)/i.test(ua) ? ["Windows", /Windows NT\s+([\d.]+)/i.exec(ua)![1]] : /Mac OS X\s+([\d_]+)/i.test(ua) ? ["macOS", /Mac OS X\s+([\d_]+)/i.exec(ua)![1].replace(/_/g, ".")] : /Linux/i.test(ua) ? ["Linux", null] : [null, null];
+  const deviceType = /iPad|Tablet|Android(?!.*Mobile)/i.test(ua) ? "tablet" : /Mobile|iPhone|Android/i.test(ua) ? "phone" : "desktop";
+  const browser = uaData?.brands?.find(item => !/Not.?A.?Brand/i.test(item.brand)) ?? (/Edg\/([\d.]+)/.test(ua) ? { brand: "Edge", version: /Edg\/([\d.]+)/.exec(ua)![1] } : /Chrome\/([\d.]+)/.test(ua) ? { brand: "Chrome", version: /Chrome\/([\d.]+)/.exec(ua)![1] } : /Firefox\/([\d.]+)/.test(ua) ? { brand: "Firefox", version: /Firefox\/([\d.]+)/.exec(ua)![1] } : /Version\/([\d.]+).*Safari\//.test(ua) ? { brand: "Safari", version: /Version\/([\d.]+).*Safari\//.exec(ua)![1] } : null);
+  return { platform: "web", deviceType, manufacturer: null, model: uaData?.model?.trim() || null, osName: os[0], osVersion: os[1], appVersion: null, browserName: browser?.brand ?? null, browserVersion: browser?.version ?? null };
 }
 export async function proveDevice(api: ApiClient, identity: DeviceIdentity): Promise<{ challengeId: string; deviceSignature: string }> {
   const challenge = await api.request(`/api/v1/auth/challenge?${new URLSearchParams({ deviceId: identity.deviceId })}`, { allowUnauthorized: true });

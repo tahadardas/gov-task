@@ -23,9 +23,9 @@
 }
 [data-theme=dark]{
   color-scheme:dark;
-  --bg:#0E1211;--surface:#161C1B;--surface-muted:#1E2625;--surface-raised:#1B2322;--border:#2F3A38;--border-strong:#46524F;
-  --text:#EDEBE0;--text-muted:#B9B4A8;--text-subtle:#8F8B82;
-  --primary:#428177;--primary-hover:#4F9489;--on-primary:#FFFFFF;--accent:#B9A779;
+  --bg:#111917;--surface:#192220;--surface-muted:#222E2B;--surface-raised:#1D2826;--border:#354541;--border-strong:#50615C;
+  --text:#F2F0E7;--text-muted:#C8C5BA;--text-subtle:#9E9B91;
+  --primary:#5A9B8F;--primary-hover:#6DAFA2;--on-primary:#FFFFFF;--accent:#D1BC83;
   --success:#7CC3A6;--success-soft:#123329;--danger:#E49AA4;--on-danger:#161616;--danger-soft:#3A161C;--warning:#E2C077;--warning-soft:#35290F;--info:#C9C5BC;--info-soft:#262A29;
   --focus:#B9A779;--overlay:rgba(0,0,0,.6);--skeleton:#222B2A;--skeleton-hi:#2C3736;--row-hover:#1C2423;
 }

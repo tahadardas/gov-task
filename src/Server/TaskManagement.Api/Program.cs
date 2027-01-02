@@ -121,7 +121,7 @@ app.UseWhen(h=>h.Request.Path=="/"||h.Request.Path=="/index.html"||h.Request.Pat
 app.UseRouting();app.UseAuthentication();app.UseRateLimiter();app.UseAuthorization();
 app.Use(async(h,next)=>{if(HttpMethods.IsPost(h.Request.Method)||HttpMethods.IsPut(h.Request.Method)||HttpMethods.IsDelete(h.Request.Method)||HttpMethods.IsPatch(h.Request.Method)){if(h.Request.Cookies.ContainsKey("__Host-GovTask"))await h.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(h);}await next(h);});
 app.MapGet("/health/live",()=>Results.Ok(new{status="live"})).AllowAnonymous();
-app.MapGet("/health/ready",async(NpgsqlDataSource ds,CancellationToken ct)=>{await using var cmd=ds.CreateCommand("SELECT version FROM core.schema_version WHERE version=21");return await cmd.ExecuteScalarAsync(ct) is null?Results.StatusCode(503):Results.Ok(new{status="ready"});}).AllowAnonymous();
+app.MapGet("/health/ready",async(NpgsqlDataSource ds,CancellationToken ct)=>{await using var cmd=ds.CreateCommand("SELECT version FROM core.schema_version WHERE version=22");return await cmd.ExecuteScalarAsync(ct) is null?Results.StatusCode(503):Results.Ok(new{status="ready"});}).AllowAnonymous();
 app.MapAuthEndpoints();app.MapIdentityRecoveryEndpoints();app.MapCryptoEnrollmentEndpoints();app.MapTaskEndpoints();app.MapMembershipEndpoints();app.MapAttachmentEndpoints();app.MapOperationEndpoints();app.MapQueueEndpoints();app.MapGovTaskScheduling();app.MapReportEndpoints();app.MapAuditEndpoints();
 app.MapHub<UpdatesHub>("/api/v1/updates",o=>o.CloseOnAuthenticationExpiration=true).RequireAuthorization();
 app.MapOpenApi("/api/v1/openapi/{documentName}.json").RequireAuthorization("manager");

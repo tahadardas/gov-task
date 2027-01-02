@@ -1,7 +1,7 @@
 import { ApiError, isRecord } from "./client";
 export const roles = ["principal", "manager", "employee", "technical"] as const;
 export type User = { id: string; userName: string; displayName: string; role: string; enabled: boolean; revision: number };
-export type Device = { id: string; userId: string; approved: boolean; revoked: boolean; managed: boolean };
+export type Device = { id: string; userId: string; approved: boolean; revoked: boolean; managed: boolean; platform: string; deviceType: string; manufacturer: string | null; model: string | null; osName: string | null; osVersion: string | null; appVersion: string | null; browserName: string | null; browserVersion: string | null; lastSeenAt: string | null; metadataUpdatedAt: string | null };
 export type Reminder = { id: string; kind: string; runAt: string; completed: boolean; cancelled: boolean };
 export type TaskMember = { personId: string; acknowledgedAt: string | null; lead: boolean; chat: boolean; moneyAccess: "none" | "read" | "write" | "approve" };
 export const uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -17,8 +17,13 @@ export function parseUsers(value: unknown): User[] { return items(value).map(ite
   return { id: item.id, userName: item.userName, displayName: item.displayName, role: item.role as string, enabled: item.enabled, revision: item.revision };
 }); }
 export function parseDevices(value: unknown): Device[] { return items(value).map(item => {
-  if (!validUuid(item.id) || !validUuid(item.userId) || typeof item.approved !== "boolean" || typeof item.revoked !== "boolean" || typeof item.managed !== "boolean") return fail();
-  return { id: item.id, userId: item.userId, approved: item.approved, revoked: item.revoked, managed: item.managed };
+  const optionalText = (key: string, max: number) => item[key] === undefined || item[key] === null ? null : typeof item[key] === "string" && item[key].length <= max ? item[key] as string : undefined;
+  const manufacturer = optionalText("manufacturer", 100); const model = optionalText("model", 150); const osName = optionalText("osName", 64); const osVersion = optionalText("osVersion", 64); const appVersion = optionalText("appVersion", 64); const browserName = optionalText("browserName", 64); const browserVersion = optionalText("browserVersion", 64);
+  const date = (key: string) => item[key] === undefined || item[key] === null ? null : typeof item[key] === "string" && Number.isFinite(Date.parse(item[key] as string)) ? item[key] as string : undefined;
+  const lastSeenAt = date("lastSeenAt"); const metadataUpdatedAt = date("metadataUpdatedAt");
+  const platform = item.platform === undefined ? "unknown" : item.platform; const deviceType = item.deviceType === undefined ? "unknown" : item.deviceType;
+  if (!validUuid(item.id) || !validUuid(item.userId) || typeof item.approved !== "boolean" || typeof item.revoked !== "boolean" || typeof item.managed !== "boolean" || typeof platform !== "string" || platform.length > 16 || typeof deviceType !== "string" || deviceType.length > 32 || [manufacturer, model, osName, osVersion, appVersion, browserName, browserVersion, lastSeenAt, metadataUpdatedAt].some(value => value === undefined)) return fail();
+  return { id: item.id, userId: item.userId, approved: item.approved, revoked: item.revoked, managed: item.managed, platform, deviceType, manufacturer: manufacturer!, model: model!, osName: osName!, osVersion: osVersion!, appVersion: appVersion!, browserName: browserName!, browserVersion: browserVersion!, lastSeenAt: lastSeenAt!, metadataUpdatedAt: metadataUpdatedAt! };
 }); }
 export function parseReminders(value: unknown): Reminder[] { return items(value).map(item => {
   if (!validUuid(item.id) || typeof item.kind !== "string" || typeof item.runAt !== "string" || !Number.isFinite(Date.parse(item.runAt)) || typeof item.completed !== "boolean" || typeof item.cancelled !== "boolean") return fail();

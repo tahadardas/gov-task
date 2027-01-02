@@ -374,3 +374,8 @@ legend{font-weight:600;font-size:var(--fs-label);margin-bottom:var(--space-2);pa
 .mention-picker{list-style:none;margin:0 0 var(--space-2);padding:var(--space-1);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-raised);box-shadow:var(--shadow-2);max-width:320px}
 .mention-picker button{display:flex;align-items:center;gap:var(--space-2);width:100%;border:0;background:none;padding:var(--space-2);border-radius:var(--radius-sm);color:var(--text);text-align:start}
 .mention-picker button:hover{background:var(--surface-muted)}
+
+/* Long public references remain available as text but no longer dominate the workspace. */
+.table td:first-child bdi,.task-header .badge.num,.receipt-card bdi,.record-list bdi.subtle{display:inline-block;max-width:clamp(96px,16vw,170px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;direction:ltr}
+.task-header .badge.num{max-width:180px}
+.table td:first-child bdi{font-variant-numeric:tabular-nums}

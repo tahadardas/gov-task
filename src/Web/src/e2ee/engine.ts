@@ -11,6 +11,7 @@ export type GroupView = { epoch: number | null; joinEpoch: number | null; cursor
 export type EnrollmentRequest = { deviceId: string; userId: string; userName: string; role: string; managed: boolean; authPublicKey: string; mlsPublicKey: string; credential: string | null };
 const hash = async (bytes: ArrayBuffer) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("");
 export class EncryptedEngine {
+  private bootstrapOperation: Promise<CryptoStatus> | null = null;
   constructor(public readonly worker: WorkerCrypto, private readonly api: ApiClient, public session: Session) {}
   updateSession(session: Session) { if (session.userId !== this.session.userId || session.deviceId !== this.session.deviceId) throw new Error("Cannot change crypto scope"); this.session = session; }
   private async authorizeScope() { const session = parseSession(await this.api.request("/api/v1/auth/me")); if (session.userId !== this.session.userId || session.deviceId !== this.session.deviceId) throw new Error("Authenticated actor changed; reopen the correct crypto scope"); this.session = session; }
@@ -27,14 +28,61 @@ export class EncryptedEngine {
   async clearBackupCodes() { await this.api.request("/api/v1/auth/me"); await this.worker.operational({ op: "backupCodes.clear" }); }
   async createAuthority() {
     const root = await this.worker.operational<{ publicKey: string; fingerprint: string }>({ op: "authority.create" });
-    const row = await this.worker.operational<Outbox>({ op: "http.stage", id: crypto.randomUUID(), path: "/api/v1/auth/crypto/authority", body: { publicKey: root.publicKey } }); await this.flush(row); return root;
+    const row = await this.worker.operational<Outbox>({ op: "http.stage", id: crypto.randomUUID(), path: "/api/v1/auth/crypto/authority", body: { publicKey: root.publicKey } });
+    await this.flush(row);
+    // The first root is generated on this already-approved principal device,
+    // so pinning its own fingerprint does not trust a remote server response.
+    await this.worker.operational({ op: "trust.pin", publicKey: root.publicKey, fingerprint: root.fingerprint });
+    return root;
+  }
+  private async publishKeyPackages() {
+    const packages = await this.worker.operational<Outbox[]>({ op: "identity.keyPackages" });
+    for (const row of packages) await this.flush(row);
+    return this.status();
   }
   async publishIdentity() { const row = await this.worker.operational<Outbox>({ op: "identity.prepare" }); await this.flush(row); return this.status(); }
   async enroll() {
     const value = await this.api.request("/api/v1/auth/crypto/identity"); if (!isRecord(value) || typeof value.credential !== "string" || typeof value.publicKey !== "string" || !Number.isSafeInteger(value.revocationSequence)) throw new Error("A principal must approve this published MLS identity first");
     const device = await getDeviceIdentity(); if (device.deviceId !== this.session.deviceId) throw new Error("Browser identity does not match the authenticated device");
     const status = await this.worker.operational<CryptoStatus>({ op: "identity.enroll", credential: value.credential, publicKey: value.publicKey, signedRevocations: typeof value.signedRevocations === "string" ? value.signedRevocations : null, revocationSequence: Number(value.revocationSequence), authPublicKey: device.publicKeySpki });
-    const packages = await this.worker.operational<Outbox[]>({ op: "identity.keyPackages" }); for (const row of packages) await this.flush(row); return status;
+    return this.publishKeyPackages();
+  }
+  /**
+   * Completes local onboarding whenever the account is already trusted and the
+   * server has supplied the immutable organisation root/certificate. Only the
+   * principal may create and pin the root; employee/manager devices pin that
+   * already-published root automatically and never approve another device.
+   */
+  async bootstrap() {
+    if (this.bootstrapOperation) return this.bootstrapOperation;
+    const operation = this.bootstrapInternal();
+    this.bootstrapOperation = operation;
+    try { return await operation; } finally { if (this.bootstrapOperation === operation) this.bootstrapOperation = null; }
+  }
+  private async bootstrapInternal() {
+    let status = await this.status();
+    let root = await this.root();
+    if (!root.publicKey && !status.pinnedPublicKey && this.session.role === "principal") {
+      await this.createAuthority();
+      status = await this.status();
+      root = await this.root();
+    }
+    // Employee and manager devices use the already-published immutable root as
+    // their trust anchor automatically. The principal device remains the only
+    // device allowed to create/replace the root and must pin it explicitly.
+    if (!status.pinnedPublicKey && root.publicKey && this.session.role !== "principal") {
+      const { binary } = await import("./protocol");
+      const fingerprint = await hash(binary(root.publicKey, 32).buffer);
+      await this.worker.operational({ op: "trust.pin", publicKey: root.publicKey, fingerprint });
+      status = await this.status();
+    }
+    if (!status.pinnedPublicKey || !root.publicKey || status.pinnedPublicKey !== root.publicKey) return status;
+    if (!status.mlsPublicKey) status = await this.publishIdentity();
+    const identity = await this.api.request("/api/v1/auth/crypto/identity");
+    if (!isRecord(identity) || typeof identity.credential !== "string") return status;
+    if (!status.enrolled) status = await this.enroll();
+    else if (status.keyPackagesPublished < 5) status = await this.publishKeyPackages();
+    return status;
   }
   async requests(): Promise<EnrollmentRequest[]> { const value = await this.api.request("/api/v1/auth/crypto/requests"); if (!isRecord(value) || !Array.isArray(value.items)) throw new Error("Invalid enrollment requests"); return value.items as EnrollmentRequest[]; }
   async approve(request: EnrollmentRequest, independentlyComparedCode: string) {
@@ -42,6 +90,23 @@ export class EncryptedEngine {
     const issued = Math.floor(Date.now() / 1000);
     const signed = await this.worker.operational<{ credential: string }>({ op: "authority.signDevice", cert: { device_id: request.deviceId, user_id: request.userId, username: request.userName, admin: ["principal", "manager"].includes(request.role), managed: request.managed, mls_key: request.mlsPublicKey, auth_key: request.authPublicKey, issued_at: issued, expires_at: issued + 89 * 86400 } });
     const row = await this.worker.operational<Outbox>({ op: "http.stage", id: crypto.randomUUID(), path: `/api/v1/auth/crypto/devices/${request.deviceId}/approve`, body: { credential: signed.credential } }); await this.flush(row);
+  }
+  /**
+   * One-click approval for a device that has already passed login-device
+   * approval. The authority key never leaves this principal's local worker;
+   * the server still validates the signed certificate against the exact device
+   * and user identity. The optional SAS comparison remains available below for
+   * deployments that require a second physical channel.
+   */
+  async approveAutomatically(request: EnrollmentRequest) {
+    await this.authorizeScope();
+    if (this.session.role !== "principal") throw new Error("Only the primary administrator can approve encryption identities");
+    await this.bootstrap();
+    const current = (await this.requests()).find(row => row.deviceId === request.deviceId);
+    if (!current) throw new Error("The device has not published an encryption request yet");
+    if (current.credential) return;
+    const expected = await this.worker.operational<{ code: string }>({ op: "enrollment.code", mlsPublicKey: current.mlsPublicKey, authPublicKey: current.authPublicKey });
+    await this.approve(current, expected.code);
   }
   private async reconcile(row: Outbox): Promise<boolean> {
     if (row.kind === "task") { try { const content = await this.api.request(`/api/v1/tasks/${row.taskId}/content`); if (!isRecord(content) || content.encryptedPayload !== row.body.encryptedPayload) throw new Error("Task reconciliation ciphertext mismatch"); await this.worker.operational({ op: "http.confirm", id: row.id, result: { id: row.taskId } }); return true; } catch (error) { if (error instanceof ApiError && error.status === 404) return false; throw error; } }
