@@ -105,7 +105,12 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         timeout = viewModelScope.launch { delay(idleTimeoutMillis); lock() }
     }
 
-    fun tab(tab: AppTab) { if (!mutable.value.locked) mutable.update { it.copy(tab = tab, selectedTask = null) } }
+    fun tab(tab: AppTab) {
+        if (mutable.value.locked) return
+        mutable.update { it.copy(tab = tab, selectedTask = null) }
+        // Home and Tasks show server state that other devices change; reload it when the user opens them.
+        if (tab == AppTab.Home || tab == AppTab.Tasks) refresh()
+    }
     fun select(task: TaskItem?) { if (!mutable.value.locked) mutable.update { it.copy(selectedTask = task, messages = emptyList(), expenses = emptyList(), obstacles = emptyList(), pendingPacket = null, financeCanWrite = false, preview = null, invoiceExpenseId = null, channel = "WORK") } }
     fun invoice(expenseId: String?) { if (!mutable.value.locked) mutable.update { it.copy(invoiceExpenseId = expenseId) } }
     /** Sends a recorded voice note through the same sealed attachment path as files. The WAV bytes are wiped afterwards. */
