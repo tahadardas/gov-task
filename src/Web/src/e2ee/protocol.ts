@@ -30,8 +30,13 @@ export function validatePayload(value: unknown, taskId: string, channel: Channel
   if (channel === "WORK" && value.type === "obstacle.resolution" && validUuid(value.obstacleId) && Number.isSafeInteger(value.expectedRevision) && Number(value.expectedRevision) >= 0 && text(value.resolution, 16000) && value.resolution.trim()) return value as Payload;
   if (channel === "CHAT" && value.type === "chat.message" && text(value.text, 16000) && (value.text.trim() || value.attachment) && (value.replyTo === null || validUuid(value.replyTo))) {
     if (value.attachment !== undefined) validateAttachment(value.attachment);
+    if (value.mentions !== undefined && (!Array.isArray(value.mentions) || value.mentions.length > 20 || !value.mentions.every(validUuid) || new Set(value.mentions).size !== value.mentions.length)) throw new Error("Invalid mentions");
     return value as Payload;
   }
+  const target = validUuid(value.targetMessageId) && value.targetMessageId !== messageId;
+  if (channel === "CHAT" && target && value.type === "chat.edit" && text(value.text, 16000) && value.text.trim()) return value as Payload;
+  if (channel === "CHAT" && target && (value.type === "chat.delete" || value.type === "chat.read")) return value as Payload;
+  if (channel === "CHAT" && target && value.type === "chat.pin" && typeof value.pinned === "boolean") return value as Payload;
   if (channel === "FINANCE" && value.type === "expense.details" && validUuid(value.expenseId) && text(value.amount, 104) && text(value.currency, 3) && text(value.beneficiary, 1024)) { parseMinorUnits(value.amount, value.currency); return value as Payload; }
   if (channel === "FINANCE" && value.type === "expense.invoice" && validUuid(value.expenseId)) { validateAttachment(value.attachment); return value as Payload; }
   if (channel === "FINANCE" && value.type === "expense.decision" && validUuid(value.expenseId) && Number.isSafeInteger(value.expectedRevision) && Number(value.expectedRevision) >= 0 && ["submitted", "approved", "rejected", "paid", "cancelled"].includes(value.state as string) && text(value.reason, 16000)) return value as Payload;

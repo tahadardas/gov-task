@@ -19,7 +19,11 @@ data class EnrollmentStatus(
     val pendingTasks: List<String> = emptyList(),
     val verificationCode: String? = null,
 )
-data class ChannelMessage(val id: String, val type: String, val text: String, val sender: String, val status: String, val replyTo: String? = null, val hasAttachment: Boolean = false)
+data class ChannelMessage(val id: String, val type: String, val text: String, val sender: String, val status: String, val replyTo: String? = null, val hasAttachment: Boolean = false,
+    val edited: Boolean = false, val deleted: Boolean = false, val pinned: Boolean = false, val readBy: Int = 0)
+
+/** Shared conversation event types (see Web chat/model.ts). They are appended events, never history rewrites. */
+val ConversationEvents = setOf("message.receipt", "chat.edit", "chat.delete", "chat.pin", "chat.read")
 data class ObstacleView(val id: String, val severity: Int, val revision: Long, val resolved: Boolean, val description: String?, val resolution: String?, val canResolve: Boolean = false)
 
 /** Rust owns all MLS cryptography. SQLite commits the entire sealed snapshot before any transmit.
@@ -581,7 +585,7 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
         for (entry in array(g, "inbox")) {
             val record = entry.jsonObject; val payload = record["payload"]!!.jsonObject
             val target = field(record, "messageId")!!; val sender = field(record, "sender")!!
-            if (field(payload, "type") == "message.receipt" || sender == b.actor.deviceId || acknowledged["$gid:$target"] != null) continue
+            if (field(payload, "type") in ConversationEvents || sender == b.actor.deviceId || acknowledged["$gid:$target"] != null) continue
             val id = UUID.randomUUID().toString()
             val receipt = buildJsonObject { put("type", "message.receipt"); put("taskId", task); put("channel", channel); put("messageId", id)
                 put("targetMessageId", target); put("targetSenderDevice", sender); put("recipientDevice", b.actor.deviceId); put("recipientUser", b.actor.userId) }
@@ -742,11 +746,27 @@ class OperationalCrypto(private val vault: EncryptedVault, private val files: Pr
     private fun messages(s: Map<String, JsonElement>, task: String, channel: String): List<ChannelMessage> {
         val inbox = array(obj(groups(s), MessageContext.group(task, channel)), "inbox")
         val own = array(s, "outbox").filter { field(it.jsonObject, "taskId") == task && field(it.jsonObject, "channel") == channel }
-        return (own + inbox).map { it.jsonObject }.distinctBy { field(it, "messageId") }.filter { field(it.getValue("payload").jsonObject, "type") != "message.receipt" }.map {
-            val p = it.getValue("payload").jsonObject
+        val records = (own + inbox).map { it.jsonObject }.distinctBy { field(it, "messageId") }
+        val senderOf = records.associate { field(it, "messageId")!! to (field(it, "sender") ?: "self") }
+        val edits = mutableMapOf<String, String>(); val deleted = mutableSetOf<String>(); val pins = mutableMapOf<String, Boolean>(); val reads = mutableMapOf<String, MutableSet<String>>()
+        for (record in records) {
+            val p = record.getValue("payload").jsonObject; val type = field(p, "type"); val target = field(p, "targetMessageId") ?: continue
+            val actor = field(record, "sender") ?: "self"; val author = senderOf[target] ?: continue
+            when (type) {
+                // Authorisation mirrors Web: only the author edits; author deletes (owner moderation is enforced on Web and shown there).
+                "chat.edit" -> if (actor == author && target !in deleted) field(p, "text")?.let { edits[target] = it }
+                "chat.delete" -> if (actor == author) deleted.add(target)
+                "chat.pin" -> pins[target] = p["pinned"]?.jsonPrimitive?.booleanOrNull == true
+                "chat.read" -> if (actor != author) reads.getOrPut(target) { mutableSetOf() }.add(actor)
+            }
+        }
+        return records.filter { field(it.getValue("payload").jsonObject, "type") !in ConversationEvents }.map {
+            val p = it.getValue("payload").jsonObject; val id = field(it, "messageId")!!
             val storedStatus = field(it, "status")!!
             val status = when (storedStatus) { "received" -> "receivedLocal"; else -> storedStatus }
-            ChannelMessage(field(it, "messageId")!!, field(p, "type") ?: "unknown", field(p, "text") ?: listOfNotNull(field(p, "title"), field(p, "description"), p["attachment"]?.jsonObject?.let { a -> field(a, "name") }).joinToString("\n"), field(it, "sender") ?: "You", status, field(p, "replyTo"), p["attachment"] != null)
+            val base = field(p, "text") ?: listOfNotNull(field(p, "title"), field(p, "description"), p["attachment"]?.jsonObject?.let { a -> field(a, "name") }).joinToString("\n")
+            ChannelMessage(id, field(p, "type") ?: "unknown", if (id in deleted) "" else edits[id] ?: base, field(it, "sender") ?: "You", status, field(p, "replyTo"), p["attachment"] != null,
+                edited = id in edits && id !in deleted, deleted = id in deleted, pinned = pins[id] == true && id !in deleted, readBy = reads[id]?.size ?: 0)
         }
     }
     suspend fun cachedMessages(task: String, channel: String): List<ChannelMessage> = work { _, s, _ -> requireReady(s); messages(s, task, channel) }

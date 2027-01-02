@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
+import { readReceiptsEnabled, setReadReceipts } from "../chat/model";
 import { useAuth } from "../auth/AuthContext";
 import { MfaSettings } from "../components/MfaSettings";
 import { RecoveryTicket } from "../components/RecoveryTicket";
@@ -12,7 +14,7 @@ import { permissionLabels } from "./PermissionsPage";
 const icons = { light: Sun, dark: Moon, system: Monitor };
 
 export function SettingsPage() {
-  const { session } = useAuth(); const { preference, setPreference } = useTheme();
+  const { session } = useAuth(); const { preference, setPreference } = useTheme(); const [readReceipts, setReadState] = useState(readReceiptsEnabled);
   if (!session) return null;
   const diagnostics = session.role === "principal" || session.role === "technical";
   return <>
@@ -24,6 +26,9 @@ export function SettingsPage() {
           <input type="radio" name="theme" checked={preference === value} onChange={() => setPreference(value)} /><Icon aria-hidden="true" /><span>{themeLabels[value]}</span>
         </label>; })}</div>
         <p className="subtle">الهوية البصرية الحكومية (القائمة والشعار والألوان الرسمية) ثابتة ولا تتأثر بخلفية الجهاز.</p>
+        <h3 className="sub-head">خصوصية المحادثات</h3>
+        <label className="check"><input type="checkbox" checked={readReceipts} onChange={event => { setReadReceipts(event.target.checked); setReadState(event.target.checked); }} />إرسال إشعارات القراءة من هذا الجهاز</label>
+        <p className="subtle">عند الإيقاف لا يعلم الآخرون أنك قرأت رسائلهم، ويستمر إرسال إيصال الاستلام على الجهاز فقط. مؤشر الكتابة غير مفعّل لأنه يكشف بيانات وصفية إضافية.</p>
       </section>
       <section className="card" aria-labelledby="account-head">
         <div className="card-head"><h2 id="account-head">الحساب والجلسة</h2></div>

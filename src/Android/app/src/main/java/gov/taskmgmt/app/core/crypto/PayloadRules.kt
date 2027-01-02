@@ -34,6 +34,14 @@ object PayloadRules {
                 val reply = payload["replyTo"] ?: error("replyTo must be explicit null or UUID")
                 if (reply !is JsonNull) MessageContext.aad(task, channel, reply.jsonPrimitive.content)
                 payload["attachment"]?.let { attachment(it.jsonObject, task, channel) }
+                payload["mentions"]?.let { list -> val ids = list.jsonArray.map { it.jsonPrimitive.content }; require(ids.size <= 20 && ids.toSet().size == ids.size); ids.forEach { MessageContext.aad(task, channel, it) } }
+            }
+            "chat.edit", "chat.delete", "chat.pin", "chat.read" -> {
+                require(channel == "CHAT"); val target = text("targetMessageId", 36); require(target != id); MessageContext.aad(task, channel, target)
+                when (payload.getValue("type").jsonPrimitive.content) {
+                    "chat.edit" -> require(text("text", 16000).isNotBlank())
+                    "chat.pin" -> require(payload["pinned"]?.jsonPrimitive?.booleanOrNull != null)
+                }
             }
             "expense.details" -> {
                 require(channel == "FINANCE"); MessageContext.aad(task, channel, text("expenseId", 36))

@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { useE2EE } from "../e2ee/Context";
 import { ErrorState, EmptyState } from "../components/States";
 import { Conversation, ConversationInfo } from "../chat/Conversation";
-import { chatMessages } from "../chat/model";
+import { chatMessages, conversationState } from "../chat/model";
 import { loadRead } from "../chat/readState";
 import { useTaskTitles } from "../tasks/titles";
 import { useRoute } from "../routing";
@@ -24,7 +24,7 @@ function usePreviews(rows: ChannelRow[]) {
   const key = rows.map(row => `${row.taskId}:${row.lastSequence}`).join(",");
   useEffect(() => {
     if (!engine) return; let active = true;
-    void (async () => { for (const row of rows.filter(item => item.channel === "CHAT")) { try { const view = await engine.read(row.taskId, "CHAT"); const last = chatMessages(view).at(-1); if (active) setPreviews(current => ({ ...current, [row.taskId]: { text: last ? last.payload.text || (last.payload.attachment ? (last.payload.attachment.mime.startsWith("audio/") ? "🎤 رسالة صوتية" : "📎 مرفق") : "") : "", cursor: view.cursor } })); } catch { /* not joined on this device yet */ } } })();
+    void (async () => { for (const row of rows.filter(item => item.channel === "CHAT")) { try { const view = await engine.read(row.taskId, "CHAT"); const state = conversationState(view, row.ownerId); const last = chatMessages(view).at(-1); if (active) setPreviews(current => ({ ...current, [row.taskId]: { text: last ? state.deleted.has(last.payload.messageId) ? "رسالة محذوفة" : state.edits.get(last.payload.messageId)?.text || last.payload.text || (last.payload.attachment ? (last.payload.attachment.mime.startsWith("audio/") ? "🎤 رسالة صوتية" : "📎 مرفق") : "") : "", cursor: view.cursor } })); } catch { /* not joined on this device yet */ } } })();
     return () => { active = false; };
   }, [engine, key]);
   return previews;
@@ -77,7 +77,7 @@ export function ChatsPage() {
           })}</ul>}
         <p className="subtle chat-list-note">المعاينات تُقرأ من الحالة المفكوكة على هذا الجهاز فقط. عداد غير المقروء مبني على تسلسل الحزم.</p>
       </aside>
-      {selectedRow ? <Conversation key={selectedRow.taskId} taskId={selectedRow.taskId} title={name(selectedRow)} infoOpen={info} onToggleInfo={() => setInfo(value => !value)} />
+      {selectedRow ? <Conversation key={selectedRow.taskId} taskId={selectedRow.taskId} title={name(selectedRow)} ownerId={selectedRow.ownerId} infoOpen={info} onToggleInfo={() => setInfo(value => !value)} />
         : <section className="conversation empty"><EmptyState title="اختر محادثة" icon={<MessagesSquare />}><p className="subtle">اختر محادثة مهمة من القائمة لعرض الرسائل دون الدخول إلى كل مهمة.</p></EmptyState></section>}
       {selectedRow && info && <ConversationInfo taskId={selectedRow.taskId} onClose={() => setInfo(false)} />}
       {selectedRow && <button className="btn btn-secondary chat-back" onClick={() => navigate("/chats")}>العودة إلى القائمة</button>}

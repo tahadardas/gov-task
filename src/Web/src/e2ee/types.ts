@@ -3,7 +3,12 @@ export const channels = ["WORK", "CHAT", "FINANCE"] as const;
 export type Channel = typeof channels[number];
 export type DeviceCert = { device_id: string; user_id: string; username: string; admin: boolean; managed: boolean; mls_key: string; auth_key: string; issued_at: number; expires_at: number };
 export type Payload = { type: "task.details"; taskId: string; channel: "WORK"; messageId: string; title: string; description: string }
-  | { type: "chat.message"; taskId: string; channel: "CHAT"; messageId: string; text: string; replyTo: string | null; attachment?: AttachmentMetadata }
+  | { type: "chat.message"; taskId: string; channel: "CHAT"; messageId: string; text: string; replyTo: string | null; attachment?: AttachmentMetadata; mentions?: string[] }
+  /** Conversation events reference an earlier chat.message; they are appended, never rewrite history. */
+  | { type: "chat.edit"; taskId: string; channel: "CHAT"; messageId: string; targetMessageId: string; text: string }
+  | { type: "chat.delete"; taskId: string; channel: "CHAT"; messageId: string; targetMessageId: string }
+  | { type: "chat.pin"; taskId: string; channel: "CHAT"; messageId: string; targetMessageId: string; pinned: boolean }
+  | { type: "chat.read"; taskId: string; channel: "CHAT"; messageId: string; targetMessageId: string }
   | { type: "task.decision"; taskId: string; channel: "WORK"; messageId: string; phase: number; expectedRevision: number; reason: string }
   | { type: "obstacle.details"; taskId: string; channel: "WORK"; messageId: string; obstacleId: string; description: string; severity: number; followUpAt: string | null; responsibleId: string | null }
   | { type: "obstacle.resolution"; taskId: string; channel: "WORK"; messageId: string; obstacleId: string; expectedRevision: number; resolution: string }

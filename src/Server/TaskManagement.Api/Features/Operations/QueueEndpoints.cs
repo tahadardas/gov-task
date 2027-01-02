@@ -94,7 +94,7 @@ public sealed class QueueRepository(DatabaseSession db)
     public Task<object> Channels(Actor a, int limit, CancellationToken ct) => db.Run<object>(a, async (c, tx) =>
     {
         await using var cmd = new NpgsqlCommand("""
-            SELECT ch.task_id,t.public_reference,ch.kind,t.phase::text,COALESCE(p.sequence_no,0),p.created_at
+            SELECT ch.task_id,t.public_reference,ch.kind,t.phase::text,COALESCE(p.sequence_no,0),p.created_at,t.owner_id
             FROM core.channel ch JOIN core.task t ON t.id=ch.task_id
             LEFT JOIN LATERAL (SELECT sequence_no,created_at FROM core.packet x WHERE x.task_id=ch.task_id AND x.channel=ch.kind ORDER BY sequence_no DESC LIMIT 1) p ON true
             WHERE ch.kind IN ('CHAT','FINANCE')
@@ -102,7 +102,7 @@ public sealed class QueueRepository(DatabaseSession db)
             """, c, tx);
         cmd.Parameters.AddWithValue("limit", limit);
         await using var rd = await cmd.ExecuteReaderAsync(ct); var items = new List<object>();
-        while (await rd.ReadAsync(ct)) items.Add(new { taskId = rd.GetGuid(0), publicReference = rd.GetString(1), channel = rd.GetString(2), phase = rd.GetString(3), lastSequence = rd.GetInt64(4), lastAt = rd.IsDBNull(5) ? (DateTime?)null : rd.GetDateTime(5) });
+        while (await rd.ReadAsync(ct)) items.Add(new { taskId = rd.GetGuid(0), publicReference = rd.GetString(1), channel = rd.GetString(2), phase = rd.GetString(3), lastSequence = rd.GetInt64(4), lastAt = rd.IsDBNull(5) ? (DateTime?)null : rd.GetDateTime(5), ownerId = rd.IsDBNull(6) ? (Guid?)null : rd.GetGuid(6) });
         return new { items };
     }, ct);
 }

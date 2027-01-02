@@ -37,11 +37,11 @@ export function parseReminderQueue(value: unknown): ReminderRow[] {
   });
 }
 
-export type ChannelRow = { taskId: string; publicReference: string; channel: "CHAT" | "FINANCE"; phase: string; lastSequence: number; lastAt: string | null };
+export type ChannelRow = { taskId: string; publicReference: string; channel: "CHAT" | "FINANCE"; phase: string; lastSequence: number; lastAt: string | null; ownerId: string | null };
 export function parseChannelQueue(value: unknown): ChannelRow[] {
   return items(value).map(item => {
     if (!validUuid(item.taskId) || !reference(item.publicReference) || (item.channel !== "CHAT" && item.channel !== "FINANCE") || typeof item.phase !== "string" || typeof item.lastSequence !== "number" || !Number.isSafeInteger(item.lastSequence) || item.lastSequence < 0 || !optionalDate(item.lastAt)) return fail();
-    return { taskId: item.taskId, publicReference: item.publicReference, channel: item.channel, phase: item.phase, lastSequence: item.lastSequence, lastAt: item.lastAt };
+    return { taskId: item.taskId, publicReference: item.publicReference, channel: item.channel, phase: item.phase, lastSequence: item.lastSequence, lastAt: item.lastAt, ownerId: validUuid(item.ownerId) ? item.ownerId : null };
   });
 }
 

@@ -113,7 +113,7 @@ export function TaskDetailPage({ id }: { id: string }) {
     <div className="tab-panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
       {tab === "overview" && <Overview task={data} work={work} owner={owner} refresh={refresh} />}
       {tab === "people" && <People task={data} members={members.data} loading={members.loading} error={members.error} retry={members.refresh} refresh={refresh} />}
-      {tab === "chat" && <div className="chat-embed"><Conversation taskId={id} title={title ?? data.publicReference} /></div>}
+      {tab === "chat" && <div className="chat-embed"><Conversation taskId={id} title={title ?? data.publicReference} ownerId={data.ownerId} /></div>}
       {tab === "files" && <Files taskId={id} />}
       {tab === "finance" && <FinanceTab task={data} financeAccess={me?.moneyAccess ?? "none"} owner={owner} />}
       {tab === "obstacles" && <section className="card">{!work.view ? work.error ? <ErrorState error={work.error} retry={work.refresh} /> : <SkeletonRows rows={3} /> : <ObstaclesPanel taskId={id} view={work.view} members={members.data ?? []} refresh={work.refresh} />}</section>}

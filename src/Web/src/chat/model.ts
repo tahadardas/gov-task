@@ -4,7 +4,7 @@ import { dayKey } from "../ui/format";
 
 export type ChatPayload = Extract<Payload, { type: "chat.message" }>;
 export type ChatMessage = Message & { payload: ChatPayload };
-export type Delivery = { state: "pending" | "uncertain" | "stored" | "partial" | "delivered" | "failed"; delivered: number; expected: number };
+export type Delivery = { state: "pending" | "uncertain" | "stored" | "partial" | "delivered" | "partialRead" | "read" | "failed"; delivered: number; expected: number; read: number };
 
 export const isChat = (message: Message): message is ChatMessage => message.payload.type === "chat.message";
 
@@ -17,16 +17,49 @@ export function chatMessages(view: Pick<GroupView, "messages">): ChatMessage[] {
   });
 }
 
+type EventPayload<T extends Payload["type"]> = Extract<Payload, { type: T }>;
+const sequenced = (view: Pick<GroupView, "messages">) => view.messages.slice().sort((a, b) => (a.sequence ?? Number.MAX_SAFE_INTEGER) - (b.sequence ?? Number.MAX_SAFE_INTEGER) || (a.at ?? "").localeCompare(b.at ?? ""));
+
+export type ConversationState = {
+  edits: Map<string, { text: string; at?: string; count: number }>;
+  deleted: Map<string, { byUserId: string; at?: string }>;
+  pinned: string[];
+  /** Highest message sequence each other device has reported reading. */
+  readUpTo: Map<string, number>;
+};
+
 /**
- * Delivery from authenticated receipts: a receipt counts only when its MLS sender is the device and
- * user it names, and it targets a message this device sent. Delivery means "stored on an authorised
- * device", never "read".
+ * Applies appended conversation events with authorisation checks on authenticated MLS senders:
+ * edits only by the original author; deletions by the author or the task owner; pins by any member.
+ * Nothing is removed from the local encrypted history; events only change how it is presented.
  */
-export function delivery(view: Pick<GroupView, "messages" | "members">, message: Message, ownDevice: string): Delivery {
+export function conversationState(view: Pick<GroupView, "messages" | "members">, ownerId: string | null = null): ConversationState {
+  const originals = new Map(view.messages.filter(isChat).map(row => [row.payload.messageId, row]));
+  const edits = new Map<string, { text: string; at?: string; count: number }>(); const deleted = new Map<string, { byUserId: string; at?: string }>();
+  const pins = new Map<string, boolean>(); const readUpTo = new Map<string, number>();
+  for (const row of sequenced(view)) {
+    const payload = row.payload;
+    if (payload.type === "chat.edit" || payload.type === "chat.delete" || payload.type === "chat.pin" || payload.type === "chat.read") {
+      const target = originals.get(payload.targetMessageId); if (!target) continue;
+      if (payload.type === "chat.edit" && row.senderUserId === target.senderUserId && !deleted.has(target.payload.messageId)) { const previous = edits.get(target.payload.messageId); edits.set(target.payload.messageId, { text: (payload as EventPayload<"chat.edit">).text, at: row.at, count: (previous?.count ?? 0) + 1 }); }
+      if (payload.type === "chat.delete" && (row.senderUserId === target.senderUserId || (ownerId !== null && row.senderUserId === ownerId))) deleted.set(target.payload.messageId, { byUserId: row.senderUserId, at: row.at });
+      if (payload.type === "chat.pin" && view.members.includes(row.senderDevice)) pins.set(target.payload.messageId, (payload as EventPayload<"chat.pin">).pinned);
+      if (payload.type === "chat.read" && target.sequence !== null && view.members.includes(row.senderDevice)) readUpTo.set(row.senderDevice, Math.max(readUpTo.get(row.senderDevice) ?? 0, target.sequence));
+    }
+  }
+  return { edits, deleted, pinned: [...pins].filter(([id, on]) => on && !deleted.has(id)).map(([id]) => id), readUpTo };
+}
+
+/**
+ * Delivery and read state from authenticated receipts and read events. A receipt counts only when its
+ * MLS sender is the device and user it names. Delivered means "stored on an authorised device"; read
+ * means that device's user opened the conversation past this message with read receipts enabled.
+ */
+export function delivery(view: Pick<GroupView, "messages" | "members">, message: Message, ownDevice: string, state?: ConversationState): Delivery {
   const expected = Math.max(0, view.members.filter(id => id !== ownDevice).length);
-  if (message.status === "pending") return { state: "pending", delivered: 0, expected };
-  if (message.status === "uncertain") return { state: "uncertain", delivered: 0, expected };
-  if (message.status === "rejected") return { state: "failed", delivered: 0, expected };
+  if (message.status === "pending") return { state: "pending", delivered: 0, expected, read: 0 };
+  if (message.status === "uncertain") return { state: "uncertain", delivered: 0, expected, read: 0 };
+  if (message.status === "rejected") return { state: "failed", delivered: 0, expected, read: 0 };
   const devices = new Set<string>();
   for (const row of view.messages) {
     const payload = row.payload;
@@ -34,11 +67,14 @@ export function delivery(view: Pick<GroupView, "messages" | "members">, message:
     if (row.senderDevice !== payload.recipientDevice || row.senderUserId !== payload.recipientUser || row.senderDevice === ownDevice) continue;
     if (view.members.includes(row.senderDevice)) devices.add(row.senderDevice);
   }
+  let read = 0;
+  if (state && message.sequence !== null) for (const [device, upTo] of state.readUpTo) if (device !== ownDevice && upTo >= message.sequence) { read++; devices.add(device); }
   const delivered = devices.size;
-  return { state: delivered === 0 ? "stored" : delivered >= expected ? "delivered" : "partial", delivered, expected };
+  const kind: Delivery["state"] = read > 0 && read >= expected ? "read" : read > 0 ? "partialRead" : delivered === 0 ? "stored" : delivered >= expected ? "delivered" : "partial";
+  return { state: kind, delivered, expected, read };
 }
 
-export const deliveryLabels: Record<Delivery["state"], string> = { pending: "قيد التشفير والإرسال", uncertain: "قيد التأكد من الحفظ", stored: "محفوظة على الخادم", partial: "مستلمة على بعض الأجهزة", delivered: "مستلمة على كل الأجهزة المخولة", failed: "فشل الإرسال" };
+export const deliveryLabels: Record<Delivery["state"], string> = { pending: "قيد التشفير والإرسال", uncertain: "قيد التأكد من الحفظ", stored: "محفوظة على الخادم", partial: "مستلمة على بعض الأجهزة", delivered: "مستلمة على كل الأجهزة المخولة", partialRead: "مقروءة من بعض المشاركين", read: "مقروءة", failed: "فشل الإرسال" };
 
 /** Messages from other devices that this device has not yet acknowledged with a receipt. */
 export function pendingReceipts(view: Pick<GroupView, "messages">, ownDevice: string, limit = 10): ChatMessage[] {
@@ -76,3 +112,14 @@ export function linkify(text: string): { text: string; href?: string }[] {
 
 export const attachmentKind = (mime: string) => mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime === "application/pdf" ? "pdf" : "file";
 export function formatBytes(size: number) { return size < 1024 ? `${size} بايت` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} ك.ب` : `${(size / 1024 / 1024).toFixed(1)} م.ب`; }
+
+/** The latest received message this device has not yet reported as read (read receipts are a per-device preference). */
+export function pendingRead(view: Pick<GroupView, "messages">, ownDevice: string): ChatMessage | null {
+  const latest = chatMessages(view).filter(row => row.status === "received" && row.senderDevice !== ownDevice && row.sequence !== null).at(-1); if (!latest) return null;
+  const sequences = new Map(view.messages.filter(isChat).map(row => [row.payload.messageId, row.sequence ?? 0]));
+  const reported = view.messages.filter(row => row.payload.type === "chat.read" && row.senderDevice === ownDevice).reduce((max, row) => Math.max(max, sequences.get((row.payload as EventPayload<"chat.read">).targetMessageId) ?? 0), 0);
+  return (latest.sequence ?? 0) > reported ? latest : null;
+}
+const readKey = "govtask.ui.chat.readReceipts";
+export const readReceiptsEnabled = () => { try { return localStorage.getItem(readKey) !== "off"; } catch { return true; } };
+export const setReadReceipts = (on: boolean) => { try { localStorage.setItem(readKey, on ? "on" : "off"); } catch { /* preference only */ } };
