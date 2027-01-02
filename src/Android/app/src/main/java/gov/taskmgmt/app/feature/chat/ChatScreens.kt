@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import gov.taskmgmt.app.core.designsystem.*
 import gov.taskmgmt.app.data.ChannelMessage
 import gov.taskmgmt.app.ui.BrandBar
@@ -105,6 +106,11 @@ fun ChatScreen(state: AppState, model: TaskViewModel, chooseDocument: () -> Unit
         if (latestIncoming != null && ChatReadStore.readReceipts(context) && ChatReadStore.lastReported(context, task.id) != latestIncoming.id && !state.busy) {
             ChatReadStore.reported(context, task.id, latestIncoming.id); model.chatEvent("chat.read", latestIncoming.id)
         }
+    }
+    // The open conversation refreshes itself while visible; it never runs a second request while one is in flight.
+    LaunchedEffect(task.id) {
+        // Read the live state: the composable's parameter is a snapshot from when this effect started.
+        while (true) { delay(8_000); if (!model.state.value.busy) model.loadChannel() }
     }
     val pinned = messages.lastOrNull { it.pinned }
     Scaffold(containerColor = c.background,
