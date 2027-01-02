@@ -55,13 +55,13 @@ export function TaskTable({ page, titles = {}, states = {}, columns = defaultCol
   return <div className="table-wrap"><table className="table"><caption className="sr-only">قائمة المهمات المصرح بها</caption>
     <thead><tr>{allColumns.filter(([key]) => show(key)).map(([key, label]) => <th scope="col" key={key} className={key === "actions" ? "cell-actions" : undefined}>{key === "actions" ? <span className="sr-only">{label}</span> : label}</th>)}</tr></thead>
     <tbody>{page.items.map(task => <tr key={task.id}>
-      {show("reference") && <td className="num"><bdi>{task.publicReference}</bdi></td>}
-      {show("title") && <td><TitleCell task={task} title={titles[task.id]} state={states[task.id]} /></td>}
+      {show("reference") && <td className="num nowrap"><bdi>{task.publicReference}</bdi></td>}
+      {show("title") && <td><TitleCell task={task} title={titles[task.id]} state={states[task.id]} showReference={!show("reference")} /></td>}
       {show("owner") && <td>{task.leadId ? name(task.leadId) : <span className="subtle">—</span>}</td>}
       {show("members") && <td><People task={task} name={name} /></td>}
       {show("priority") && <td><PriorityBadge priority={task.priority} /></td>}
       {show("phase") && <td><PhaseBadge phase={task.phase} /></td>}
-      {show("due") && <td><span className="stack-sm"><time dateTime={task.dueAt}>{formatDateTime(task.dueAt)}</time><DueLabel dueAt={task.dueAt} phase={task.phase} now={now} /></span></td>}
+      {show("due") && <td className="nowrap"><span className="stack-sm"><time dateTime={task.dueAt}>{formatDateTime(task.dueAt)}</time><DueLabel dueAt={task.dueAt} phase={task.phase} now={now} /></span></td>}
       {show("updated") && <td className="subtle">{task.updatedAt ? <time dateTime={task.updatedAt}>{formatRelative(task.updatedAt, now)}</time> : "—"}</td>}
       {show("actions") && <td className="cell-actions"><RowMenu task={task} /></td>}
     </tr>)}</tbody>

@@ -24,3 +24,4 @@ bdi{unicode-bidi:isolate}
   .app-shell,.main,.content{display:block;width:100%;max-width:none;padding:0;margin:0}
   body,html{background:#fff;color:#161616}.card,.priority-card{border:0;box-shadow:none}
 }
+.nowrap{white-space:nowrap}

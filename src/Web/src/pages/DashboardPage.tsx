@@ -1,8 +1,10 @@
-import { AlarmClock, AlertOctagon, CalendarClock, CheckCheck, ClipboardList, Hourglass, PackageOpen, PlayCircle, Plus, RefreshCw, Wallet } from "lucide-react";
-import { ApiError, isRecord } from "../api/client";
+import { AlarmClock, AlertOctagon, CalendarClock, CheckCheck, ClipboardList, Hourglass, MessagesSquare, PackageOpen, PlayCircle, Plus, RefreshCw, UserCheck, Wallet } from "lucide-react";
+import { ApiError, errorMessage, isRecord } from "../api/client";
 import { parseTaskPage, permitted, taskQueryPath, type Task } from "../api/contracts";
-import { parseExpenseQueue, parseObstacleQueue, parseReminderQueue, reminderKinds, severities } from "../api/queues";
-import { useResource } from "../api/resources";
+import { parseChannelQueue, parseExpenseQueue, parseObstacleQueue, parseReminderQueue, reminderKinds, severities } from "../api/queues";
+import { useMutation, useResource } from "../api/resources";
+import { useToast } from "../ui/Toast";
+import { loadRead } from "../chat/readState";
 import { useAuth } from "../auth/AuthContext";
 import { useE2EE } from "../e2ee/Context";
 import { EmptyState, ErrorState } from "../components/States";
@@ -34,14 +36,62 @@ const primary = [
 
 const identity = (value: unknown) => value;
 
-export function TitleCell({ task, title, state }: { task: Task; title?: string; state?: TitleState }) {
+export function TitleCell({ task, title, state, showReference = true }: { task: Task; title?: string; state?: TitleState; showReference?: boolean }) {
   return <span className="cell-title">
     <Link to={`/tasks/${task.id}`}>{title ?? <bdi>{task.publicReference}</bdi>}</Link>
-    <span className="subtle">{title ? <bdi>{task.publicReference}</bdi> : state === "pending" ? "جارٍ فك العنوان على هذا الجهاز…" : "العنوان غير متاح على هذا الجهاز"}</span>
+    <span className="subtle">{title ? (showReference ? <bdi>{task.publicReference}</bdi> : null) : state === "pending" ? "جارٍ فك العنوان على هذا الجهاز…" : "العنوان غير متاح على هذا الجهاز"}</span>
   </span>;
 }
 
 export function DashboardPage() {
+  const { session } = useAuth();
+  if (session?.role === "employee") return <EmployeeDashboard />;
+  return <ManagerDashboard />;
+}
+
+function ReceiptCard({ task, title, onDone }: { task: Task; title?: string; onDone: () => void }) {
+  const { api } = useAuth(); const mutation = useMutation(); const toast = useToast();
+  return <article className="receipt-card">
+    <div className="stack-sm grow"><span className="row"><PriorityBadge priority={task.priority} /><bdi className="subtle">{task.publicReference}</bdi></span><strong>{title ?? "مهمة جديدة بانتظار استلامك"}</strong><span className="subtle">الاستحقاق: <time dateTime={task.dueAt}>{formatDateTime(task.dueAt)}</time></span></div>
+    <div className="row"><Link to={`/tasks/${task.id}`} className="btn btn-secondary btn-sm">التفاصيل</Link><button className="btn btn-primary btn-sm" disabled={mutation.pending} aria-busy={mutation.pending} onClick={() => void mutation.run(async () => { await api.request(`/api/v1/tasks/${task.id}/acknowledge`, { method: "POST", body: { expectedRevision: task.revision } }); toast("أُكّد استلامك للمهمة."); onDone(); })}><UserCheck size={14} aria-hidden="true" />تأكيد الاستلام</button></div>
+    {mutation.error !== null && <p className="field-error" role="alert">{errorMessage(mutation.error)}</p>}
+  </article>;
+}
+
+function EmployeeDashboard() {
+  const { session } = useAuth(); const { engine } = useE2EE();
+  const receipt = useResource(taskQueryPath({ view: "awaitingReceipt", limit: 10 }), parseTaskPage);
+  const today = useResource(taskQueryPath({ view: "dueToday", limit: 10 }), parseTaskPage);
+  const upcoming = useResource(taskQueryPath({ view: "open", limit: 8 }), parseTaskPage);
+  const reminders = useResource("/api/v1/queues/reminders?limit=6", parseReminderQueue);
+  const channels = useResource("/api/v1/queues/channels?limit=50", parseChannelQueue);
+  const read = session ? loadRead(session.userId) : {};
+  const unreadChats = (channels.data ?? []).filter(row => row.channel === "CHAT" && row.lastSequence > (read[`${row.taskId}:CHAT`] ?? 0));
+  const ids = [...(receipt.data?.items ?? []), ...(today.data?.items ?? []), ...(upcoming.data?.items ?? [])].map(task => task.id);
+  const { titles, states } = useTaskTitles(engine, session ? `${session.userId}:${session.deviceId}` : "", [...new Set(ids)], 8);
+  if (!session) return null;
+  const refresh = () => { receipt.refresh(); today.refresh(); upcoming.refresh(); reminders.refresh(); channels.refresh(); };
+  const list = (resource: typeof today, empty: string) => resource.loading ? <SkeletonRows rows={3} columns={2} /> : resource.error ? <ErrorState error={resource.error} retry={resource.refresh} /> : !resource.data?.items.length ? <EmptyState title={empty} icon={<CheckCheck />} /> :
+    <ul className="record-list">{resource.data.items.map(task => <li key={task.id}><TitleCell task={task} title={titles[task.id]} state={states[task.id]} /><span className="stack-sm align-end"><PhaseBadge phase={task.phase} /><span className="subtle"><time dateTime={task.dueAt}>{formatDateTime(task.dueAt)}</time></span></span></li>)}</ul>;
+  return <>
+    <div className="page-head"><div><h1>مرحباً{session.displayName ? `، ${session.displayName}` : ""}</h1><p>{formatLongDate(new Date())}</p></div><div className="page-actions"><button className="btn btn-secondary" onClick={refresh}><RefreshCw size={16} aria-hidden="true" />تحديث</button></div></div>
+    {receipt.data && receipt.data.items.length > 0 && <section className="card receipt-section" aria-labelledby="receipt-head"><div className="card-head"><h2 id="receipt-head"><PackageOpen size={18} aria-hidden="true" /> مهمات جديدة بانتظار تأكيد الاستلام ({receipt.data.items.length})</h2></div>
+      <div className="stack">{receipt.data.items.map(task => <ReceiptCard key={task.id} task={task} title={titles[task.id]} onDone={refresh} />)}</div>
+      <p className="subtle">فتح المهمة لا يعني استلامها؛ التأكيد شخصي ويُسجل باسمك.</p></section>}
+    <div className="dash-grid">
+      <section className="card"><div className="card-head"><h2>مهمات اليوم</h2><Link to="/tasks?view=dueToday" className="btn btn-ghost btn-sm">الكل</Link></div>{list(today, "لا توجد مهمات مستحقة اليوم")}</section>
+      <section className="card"><div className="card-head"><h2>المهمات القادمة</h2><Link to="/tasks?view=open" className="btn btn-ghost btn-sm">الكل</Link></div>{list(upcoming, "لا توجد مهمات مفتوحة")}</section>
+      <section className="card"><div className="card-head"><h2>التذكيرات</h2><Link to="/reminders" className="btn btn-ghost btn-sm">الكل</Link></div>
+        {reminders.loading ? <SkeletonRows rows={3} columns={2} /> : reminders.error ? <ErrorState error={reminders.error} retry={reminders.refresh} /> : !reminders.data?.length ? <EmptyState title="لا توجد تذكيرات قريبة" /> :
+          <ul className="record-list">{reminders.data.map(row => <li key={row.id}><span className="stack-sm"><Link to={`/tasks/${row.taskId}?tab=reminders`}><bdi>{row.publicReference}</bdi></Link><span className="subtle">{reminderKinds[row.kind]}</span></span><time className="subtle" dateTime={row.nextAt}>{formatDateTime(row.nextAt)}</time></li>)}</ul>}</section>
+      <section className="card"><div className="card-head"><h2>محادثات غير مقروءة</h2><Link to="/chats" className="btn btn-ghost btn-sm">المحادثات</Link></div>
+        {channels.loading ? <SkeletonRows rows={2} columns={2} /> : !unreadChats.length ? <EmptyState title="لا توجد رسائل جديدة" icon={<MessagesSquare />} /> :
+          <ul className="record-list">{unreadChats.map(row => <li key={row.taskId}><Link to={`/chats?task=${row.taskId}`}>{titles[row.taskId] ?? <bdi>{row.publicReference}</bdi>}</Link><span className="unread-badge">{row.lastSequence - (read[`${row.taskId}:CHAT`] ?? 0)}</span></li>)}</ul>}</section>
+    </div>
+  </>;
+}
+
+function ManagerDashboard() {
   const { session } = useAuth(); const { engine } = useE2EE(); const navigate = useNavigate();
   const counts = useResource("/api/v1/dashboard", parseDashboard);
   const open = useResource(taskQueryPath({ view: "open", limit: 50 }), parseTaskPage);

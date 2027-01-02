@@ -15,7 +15,7 @@ import { useTaskTitles } from "../tasks/titles";
 
 export type CalendarMode = "month" | "week" | "day" | "agenda";
 const modes: [CalendarMode, string][] = [["month", "شهري"], ["week", "أسبوعي"], ["day", "يومي"], ["agenda", "قائمة الاستحقاقات"]];
-const weekStart = 0; // Sunday, the first working day of the official week.
+const weekStart = 1; // Monday, matching the server report week (ReportPeriods) so calendar and weekly reports agree.
 
 /** Visible day keys (organisation zone) for a mode anchored at a day key. */
 export function visibleDays(mode: CalendarMode, anchor: string): string[] {

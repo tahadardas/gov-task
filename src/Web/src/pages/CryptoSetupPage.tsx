@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Check, KeyRound, RefreshCw, RotateCcw, ShieldCheck, Smartphone } from "lucide-react";
 import { useE2EE } from "../e2ee/Context";
 import { useAuth } from "../auth/AuthContext";
 import type { CryptoStatus } from "../e2ee/types";
@@ -7,26 +8,71 @@ import { useMutation } from "../api/resources";
 import { MutationState } from "../components/MutationState";
 import { ErrorState, Loading } from "../components/States";
 import { EnrollmentApproval } from "../components/EnrollmentApproval";
+import { ConfirmDialog } from "../ui/Dialog";
+import { Link } from "../ui/Link";
+import { roleLabels } from "../shell/navigation";
+import { formatDate } from "../ui/format";
+
+const groupFingerprint = (value: string) => value.match(/.{1,4}/g)?.join(" ") ?? value;
+const kindLabels: Record<string, string> = { http: "طلب", membership: "تحديث عضوية", packet: "رسالة مشفرة", task: "إنشاء مهمة", attachment: "مرفق" };
+
+function Step({ index, title, done, active, children }: { index: number; title: string; done: boolean; active: boolean; children: React.ReactNode }) {
+  return <li className={`setup-step ${done ? "done" : active ? "active" : ""}`}>
+    <span className="step-no" aria-hidden="true">{done ? <Check size={14} /> : index}</span>
+    <div className="stack-sm grow"><h3>{title}{done && <span className="sr-only"> (مكتملة)</span>}</h3>{(active || done) && children}</div>
+  </li>;
+}
+
 export function CryptoSetupPage() {
   const { engine, loading, error } = useE2EE(); const { session } = useAuth(); const mutation = useMutation();
-  const [status, setStatus] = useState<CryptoStatus | null>(null); const [root, setRoot] = useState<string | null>(null); const [requests, setRequests] = useState<EnrollmentRequest[]>([]); const [loadError, setLoadError] = useState<unknown>(null);
-  const [primary, setPrimary] = useState<{ publicKey: string; fingerprint: string } | null>(null);
+  const [status, setStatus] = useState<CryptoStatus | null>(null); const [root, setRoot] = useState<string | null | undefined>(undefined); const [requests, setRequests] = useState<EnrollmentRequest[]>([]); const [loadError, setLoadError] = useState<unknown>(null);
+  const [primary, setPrimary] = useState<{ publicKey: string; fingerprint: string } | null>(null); const [confirmRoot, setConfirmRoot] = useState(false);
   async function refresh() { if (!engine) return; setLoadError(null); try { setStatus(await engine.status()); setRoot((await engine.root()).publicKey); if (session?.role === "principal") setRequests(await engine.requests()); } catch (reason) { setLoadError(reason); } }
   useEffect(() => { void refresh(); }, [engine]);
-  async function pin(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = event.currentTarget; if (!root || !engine) return; const value = String(new FormData(form).get("fingerprint") ?? ""); await mutation.run(async () => { setStatus(await engine.pin(root, value)); form.reset(); await refresh(); }); }
-  if (loading) return <Loading />;
+  async function pin(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = event.currentTarget; if (!root || !engine) return; const value = String(new FormData(form).get("fingerprint") ?? "").replace(/\s+/g, ""); await mutation.run(async () => { setStatus(await engine.pin(root, value)); form.reset(); await refresh(); }); }
+  if (loading) return <Loading label="جارٍ تشغيل عامل التشفير" />;
   if (error || !engine) return <ErrorState error={error ?? new Error("Secure worker unavailable")} retry={() => window.location.reload()} />;
-  return <><div className="page-head"><h1>هوية التشفير</h1><button className="outline" onClick={() => void refresh()}>تحديث</button></div>
-    <section className="priority-card"><h2>جذر الثقة المعتمد</h2><p>قارن بصمة SHA-256 الكاملة بمصدر موثوق مستقل (لقاء أو قناة مؤسسية موثّقة). لا تعتمد المفتاح لمجرد أن الخادم أرسله. تغيير الجذر ممنوع دون إجراء استرداد صريح.</p>{root ? <><code className="identifier">{root}</code><form onSubmit={pin}><fieldset className="form-grid" disabled={mutation.pending}><label>البصمة المستقلة (64 خانة سداسية)<input name="fingerprint" required pattern="[0-9a-fA-F]{64}" autoComplete="off" /></label><label><input type="checkbox" required /> تحققت مستقلاً من هوية الجذر وبصمته</label><button className="primary">تثبيت الجذر المتحقق منه</button></fieldset></form></> : <p>لا يوجد جذر منشور بعد.</p>}
-      {session?.role === "principal" && !root && <><p>إنشاء الجذر على الجهاز الرئيسي فقط. السر يبقى مشفراً داخل العامل ولا يُرسل إلى الخادم أو واجهة الصفحة. الأجهزة الأخرى تحتاج استرداداً صريحاً، لا جذراً بديلاً.</p><button className="primary" disabled={mutation.pending} onClick={() => { if (window.confirm("هل هذا هو جهاز الجذر الرئيسي المعتمد؟ احتفظ به؛ لا يوجد استرداد تلقائي.")) void mutation.run(async () => { setPrimary(await engine.createAuthority()); await refresh(); }); }}>إنشاء ونشر جذر الجهاز الرئيسي</button></>}
-      {primary && <p>بصمة الجذر الذي أنشأته على هذا الجهاز، شاركها عبر قناة مستقلة: <code className="identifier">{primary.fingerprint}</code></p>}
-      {status?.primaryPublicKey && <p>مفتاح الجذر العام المحفوظ على جهازك الرئيسي (ليس سراً): <code className="primary-public-key identifier">{status.primaryPublicKey}</code></p>}{status?.primaryFingerprint && <p>بصمته المستقلة القابلة لإعادة العرض بعد إعادة التحميل: <code className="primary-fingerprint identifier">{status.primaryFingerprint}</code></p>}
-      {status?.fingerprint && <p>الجذر المثبّت: <code className="identifier">{status.fingerprint}</code></p>}
+  const pinned = Boolean(status?.pinnedPublicKey); const requested = Boolean(status?.mlsPublicKey); const enrolled = Boolean(status?.enrolled); const packages = status?.keyPackagesPublished ?? 0;
+  const ready = enrolled && packages >= 5;
+  const pendingRequests = requests.filter(request => !request.credential); const approved = requests.filter(request => request.credential);
+  return <>
+    <div className="page-head"><div><h1>هوية التشفير</h1><p>إعداد مفاتيح هذا المتصفح للتشفير الطرفي. المفاتيح الخاصة لا تغادر الجهاز، وكل خطوة تتطلب تحققاً مستقلاً.</p></div><div className="page-actions"><button className="btn btn-secondary" onClick={() => void refresh()}><RefreshCw size={16} aria-hidden="true" />تحديث</button></div></div>
+    <div className={`alert ${ready ? "alert-success" : "alert-warning"}`} role="status"><ShieldCheck size={18} aria-hidden="true" /><span>{ready ? `هذا الجهاز جاهز للتشفير الطرفي${status?.credentialExpiresAt ? ` · الشهادة صالحة حتى ${formatDate(new Date(status.credentialExpiresAt * 1000))}` : ""}.` : "هذا الجهاز لم يكمل إعداد التشفير بعد؛ لن يتمكن من قراءة المهمات أو المحادثات المشفرة."}</span></div>
+    <section className="card">
+      <ol className="setup-steps">
+        <Step index={1} title="جذر الثقة للجهة" done={pinned} active={!pinned}>
+          {root === undefined ? <p className="subtle">جارٍ التحقق…</p> : root ? <>
+            <p className="subtle">قارن بصمة الجذر كاملة مع مصدر موثوق مستقل (لقاء مباشر أو قناة مؤسسية موثقة). لا تعتمد الجذر لمجرد أن الخادم أرسله.</p>
+            {!pinned && <form onSubmit={pin} className="stack"><fieldset className="form-grid plain" disabled={mutation.pending}><label className="field wide">البصمة المستقلة (64 خانة سداسية)<input name="fingerprint" required pattern="[0-9a-fA-F\s]{64,80}" autoComplete="off" dir="ltr" className="mono" /></label><label className="check wide"><input type="checkbox" required />تحققت مستقلاً من هوية الجذر وبصمته</label><span><button className="btn btn-primary">تثبيت الجذر</button></span></fieldset></form>}
+            {status?.fingerprint && <p>الجذر المثبّت: <code className="fingerprint" dir="ltr">{groupFingerprint(status.fingerprint)}</code></p>}
+          </> : session?.role === "principal" ? <>
+            <p className="subtle">لا يوجد جذر ثقة منشور. أنشئه على الجهاز الرئيسي المعتمد فقط؛ السر يبقى مشفراً داخل هذا المتصفح، ولا يوجد استرداد تلقائي له.</p>
+            <span><button className="btn btn-primary" disabled={mutation.pending} onClick={() => setConfirmRoot(true)}><KeyRound size={16} aria-hidden="true" />إنشاء جذر الثقة</button></span>
+          </> : <p className="alert alert-warning">لم يُنشئ صاحب الصلاحية جذر الثقة بعد. راجع مسؤول النظام.</p>}
+          {(primary || status?.primaryFingerprint) && <div className="alert alert-success"><div className="stack-sm"><strong>بصمة الجذر الذي يملكه هذا الجهاز — شاركها عبر قناة مستقلة:</strong><code className="fingerprint" dir="ltr">{groupFingerprint(primary?.fingerprint ?? status!.primaryFingerprint!)}</code></div></div>}
+        </Step>
+        <Step index={2} title="طلب اعتماد هوية الجهاز" done={requested} active={pinned && !requested}>
+          <p className="subtle">يُنشئ هذا الجهاز مفتاح تشفير ويرسل طلب اعتماد يحوي المفتاح العام فقط.</p>
+          {!requested && <span><button className="btn btn-primary" disabled={mutation.pending} aria-busy={mutation.pending} onClick={() => void mutation.run(async () => { await engine.publishIdentity(); await refresh(); })}>إرسال طلب الاعتماد</button></span>}
+          {status?.verificationCode && <div className="sas-box"><span className="subtle">رمز التحقق لهذا الجهاز — يقارنه المسؤول معك مباشرة:</span><strong className="sas" dir="ltr">{status.verificationCode}</strong></div>}
+        </Step>
+        <Step index={3} title="الشهادة وحزم المفاتيح" done={ready} active={requested && !ready}>
+          <p className="subtle">بعد أن يعتمد المسؤول الطلب بمقارنة الرمز، اجلب الشهادة الموقعة وانشر حزم المفاتيح اللازمة لضمك إلى المهمات.</p>
+          {!ready && <span><button className="btn btn-primary" disabled={mutation.pending || !pinned} aria-busy={mutation.pending} onClick={() => void mutation.run(async () => { await engine.enroll(); await refresh(); })}>جلب الشهادة ونشر حزم المفاتيح</button></span>}
+          {enrolled && <p>الحزم المنشورة: <strong className="num">{packages}</strong></p>}
+        </Step>
+      </ol>
+      <MutationState error={mutation.error} success={false} />
+      {loadError !== null && <ErrorState error={loadError} retry={() => void refresh()} />}
     </section>
-    <section className="priority-card form-card"><h2>اعتماد هوية OpenMLS للجهاز</h2><p>يُحفظ تحديث الهوية وحزم المفاتيح قبل نشرها. لا تُرسل المفاتيح الخاصة. هذا الاعتماد منفصل عن مفتاح إثبات تسجيل الدخول.</p><p>{status?.enrolled ? "الهوية معتمدة محلياً" : "بانتظار التثبيت والشهادة الموقعة"}</p>{status?.mlsPublicKey && <code className="identifier">{status.mlsPublicKey}</code>}{status?.verificationCode && <p>رمز جهازك المرتبط بكلا مفتاحيه، قارنه مع المصدر الرئيسي مستقلاً: <code className="own-sas">{status.verificationCode}</code></p>}<div className="actions"><button className="outline" disabled={mutation.pending} onClick={() => void mutation.run(async () => { await engine.publishIdentity(); await refresh(); })}>نشر طلب اعتماد هوية الجهاز</button>{status?.pinnedPublicKey && <button className="primary" disabled={mutation.pending} onClick={() => void mutation.run(async () => { await engine.enroll(); await refresh(); })}>جلب الشهادة والتحقق منها ونشر 5 حزم مفاتيح</button>}</div></section>
-    {session?.role === "principal" && status?.primaryPublicKey && <section className="priority-card form-card"><h2>طلبات الاعتماد الفعلية</h2><ul className="record-list">{requests.map(request => <li key={request.deviceId}><div><strong>{request.userName} · {request.role}</strong><code className="identifier">{request.deviceId}</code><code className="identifier">MLS: {request.mlsPublicKey}</code><code className="identifier">Login SPKI: {request.authPublicKey}</code><span>{request.managed ? "جهاز مُدار" : "جهاز شخصي"}</span></div>{!request.credential ? <EnrollmentApproval request={request} refresh={refresh} /> : <div><details><summary>إصدار شهادة مجدّدة بعد مقارنة مستقلة</summary><EnrollmentApproval request={request} refresh={refresh} /><p>اعتماد الشهادة لا يحدّث أوراق المجموعات تلقائياً. المالك/المدير العضو الحالي ينشر تحديثاً ذاتياً خالصاً؛ بقية الأجهزة تحدّث هويتها وحزمها ويزيلها المالك ويعيد إضافتها عبر Welcome عند الحاجة.</p></details><button className="outline" disabled={mutation.pending} onClick={() => { if (window.confirm(request.deviceId === session.deviceId ? "إلغاء هذا الجهاز ينهي جلستك ويمنع هذا الجذر من التوقيع. يلزم استرداد صريح. هل تؤكد؟" : "إلغاء موقّع ينهي جلسات الجهاز ويجمّد قنواته حتى إزالة العضو بالتزام MLS. هل تؤكد؟")) void mutation.run(async () => { await engine.revoke([request.deviceId]); await refresh(); }); }}>إلغاء الجهاز بقائمة موقّعة</button></div>}</li>)}</ul></section>}
-    {status && status.pending.length > 0 && <section className="priority-card form-card"><h2>صندوق إرسال مشفّر دائم</h2><p>لا يُعاد التشفير عند الشك في قبول طلب. إعادة المحاولة تصالح الحالة وتستخدم نفس الحزمة ومعرّف العملية.</p><ul className="record-list">{status.pending.map(row => <li key={row.id}><div><code>{row.id}</code><span>{row.kind} · {row.status}</span>{row.taskId && <a href={`/tasks/${row.taskId}`}>فتح المهمة</a>}</div>{row.status !== "rejected" && <button className="outline" disabled={mutation.pending} onClick={() => void mutation.run(async () => { await engine.flush(row); await refresh(); })}>مصالحة وإعادة نفس العملية</button>}</li>)}</ul></section>}
-    {loadError && <ErrorState error={loadError} retry={() => void refresh()} />}<MutationState {...mutation} />
-    <p className="capability">المفاتيح الخام تظهر أثناء التشغيل في ذاكرة WASM؛ لا تُعد هذه بيئة مُدارة ولا تدعم RESTRICTED. لا تطبع المفاتيح أو بيانات الرسائل في السجلات. حذف تخزين المتصفح يفقد الهوية؛ لا يوجد استرداد تلقائي.</p>
+    {session?.role === "principal" && status?.primaryPublicKey && <section className="card" aria-labelledby="requests-head">
+      <div className="card-head"><h2 id="requests-head"><Smartphone size={18} aria-hidden="true" /> طلبات اعتماد الأجهزة ({pendingRequests.length})</h2></div>
+      {!pendingRequests.length ? <p className="subtle">لا توجد طلبات معلقة.</p> : <ul className="record-list">{pendingRequests.map(request => <li key={request.deviceId} className="request-row"><div className="stack-sm grow"><strong>{request.userName} · {roleLabels[request.role] ?? request.role}</strong><span className="subtle">{request.managed ? "هاتف مُدار" : "متصفح/جهاز شخصي"} · جهاز …{request.deviceId.slice(-6)}</span><details className="diagnostics"><summary>المفاتيح العامة</summary><pre>{`MLS: ${request.mlsPublicKey}\nLogin: ${request.authPublicKey}`}</pre></details></div><EnrollmentApproval request={request} refresh={refresh} /></li>)}</ul>}
+      {approved.length > 0 && <details className="diagnostics"><summary>الأجهزة المعتمدة تشفيرياً ({approved.length})</summary><ul className="record-list">{approved.map(request => <li key={request.deviceId}><div className="stack-sm grow"><span>{request.userName} · جهاز …{request.deviceId.slice(-6)}</span><details><summary>إصدار شهادة مجدّدة بعد مقارنة مستقلة</summary><EnrollmentApproval request={request} refresh={refresh} /></details></div></li>)}</ul></details>}
+    </section>}
+    {status && status.pending.length > 0 && <section className="card"><div className="card-head"><h2>عمليات مشفرة تنتظر المصالحة</h2></div><p className="subtle">لا يُعاد التشفير عند الشك في قبول طلب؛ تُستخدم الحزمة الأصلية ومعرّف العملية نفسه.</p>
+      <ul className="record-list">{status.pending.map(row => <li key={row.id}><span className="stack-sm"><span>{kindLabels[row.kind] ?? row.kind} · {row.status === "uncertain" ? "غير مؤكد" : row.status === "rejected" ? "مرفوض" : "جاهز للإرسال"}</span>{row.taskId && <Link to={`/tasks/${row.taskId}`} className="subtle">فتح المهمة</Link>}</span>{row.status !== "rejected" && <button className="btn btn-secondary btn-sm" disabled={mutation.pending} onClick={() => void mutation.run(async () => { await engine.flush(row); await refresh(); })}><RotateCcw size={14} aria-hidden="true" />مصالحة</button>}</li>)}</ul></section>}
+    <p className="subtle">تظهر المفاتيح مؤقتاً في ذاكرة عامل التشفير فقط. حذف بيانات المتصفح يفقد هذه الهوية؛ استخدم النسخ الاحتياطي المشفر في الإعدادات. المتصفح لا يفتح قناة RESTRICTED.</p>
+    {confirmRoot && <ConfirmDialog title="إنشاء جذر الثقة" tone="primary" confirmLabel="إنشاء الجذر" busy={mutation.pending} body="هل هذا هو الجهاز الرئيسي المعتمد للجهة؟ احتفظ به ونسخته الاحتياطية المشفرة؛ لا يوجد استرداد تلقائي للجذر." onCancel={() => setConfirmRoot(false)} onConfirm={() => void mutation.run(async () => { setPrimary(await engine.createAuthority()); setConfirmRoot(false); await refresh(); })} />}
   </>;
 }

@@ -77,6 +77,9 @@ try{
  check((await request('GET','/api/v1/queues/expenses?state=bogus',undefined,token)).status,400,'expense state validated');
  const latest=await request('GET','/api/v1/notifications?latest=true',undefined,token);check(latest.status,200,'latest notifications window');
  check((await request('GET','/api/v1/notifications?latest=true&after=5',undefined,token)).status,400,'latest cannot be combined with a cursor');
+ const rep=(await request('GET','/api/v1/reports?period=monthly',undefined,token)).body;check(rep.breakdown.openByPriority.reduce((a,b)=>a+b,0),3,'report breakdown counts each open task once');check(rep.breakdown.phases.assigned,1,'report phase breakdown');
+ const repPerson=(await request('GET',`/api/v1/reports?period=monthly&person=${employee.userId}`,undefined,token)).body;check(repPerson.breakdown.phases.assigned+repPerson.breakdown.phases.draft,1,'report filtered by participant');
+ const repPriority=(await request('GET','/api/v1/reports?period=monthly&priority=4',undefined,token)).body;check(repPriority.breakdown.openByPriority[3],1,'report filtered by priority');check((await request('GET','/api/v1/reports?period=monthly&priority=9',undefined,token)).status,400,'report priority validated');
  const burst=[];for(let i=0;i<320;i++)burst.push(request('GET','/api/v1/auth/me',undefined,employeeToken));const statuses=await Promise.all(burst);
  const limited=statuses.find(x=>x.status===429);check(Boolean(limited),true,'authenticated per-user budget still limits bursts');check(Number(limited.headers['retry-after'])>0,true,'429 carries Retry-After');
  check((await request('GET','/api/v1/auth/me',undefined,token)).status,200,'another user on the same address is not throttled by that burst');
