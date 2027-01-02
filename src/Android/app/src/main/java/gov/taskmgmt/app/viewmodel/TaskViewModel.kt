@@ -85,7 +85,7 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
     fun unlock() = runOperation(allowLocked = true) {
         if (!mutable.value.locked) return@runOperation
         if (!repository.restore()) {
-            mutable.update { it.copy(signedIn = false, locked = false, error = "Session expired. Sign in again.") }
+            mutable.update { it.copy(signedIn = false, locked = false, error = "انتهت الجلسة. سجّل الدخول من جديد.") }
             return@runOperation
         }
         mutable.update { it.copy(locked = false, signedIn = true) }
@@ -339,13 +339,7 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
                     repository.clear()
                     mutable.update { AppState(server = it.server, busy = true, deviceId = it.deviceId, publicKeySpki = it.publicKeySpki) }
                 }
-                val message = when (error) {
-                    is ApiException -> error.message
-                    is javax.net.ssl.SSLException -> "Secure connection failed. Check the server certificate; TLS cannot be bypassed."
-                    is java.io.IOException -> "Cannot reach the server. Check your address and connection, then retry."
-                    is IllegalArgumentException -> "Invalid server address or server response. Check the HTTPS address and API compatibility."
-                    else -> "Operation failed. Retry or contact your administrator."
-                }
+                val message = gov.taskmgmt.app.core.errors.userMessage(error)
                 mutable.update { it.copy(error = message) }
             } finally { if (started == epoch) mutable.update { it.copy(busy = false) } }
         }

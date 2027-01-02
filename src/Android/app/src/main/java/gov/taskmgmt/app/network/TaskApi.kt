@@ -8,13 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-class ApiException(val status: Int, val code: String? = null) : Exception(when (status) {
-    401 -> "Session expired or credentials rejected. Sign in again."
-    403 -> "You do not have permission for this action."
-    409 -> "Task changed on the server. Refresh before acknowledging again."
-    429 -> "Too many requests. Try again later."
-    else -> "Server request failed (HTTP $status)."
-})
+class ApiException(val status: Int, val code: String? = null) : Exception(gov.taskmgmt.app.core.errors.apiMessage(status))
 
 fun normalizeServer(value: String): String {
     val uri = URI(value.trim())
