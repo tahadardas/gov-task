@@ -51,7 +51,7 @@ async function scenario(){
  const actorProof=async(p,offset=1)=>{const ch=await request('GET',`/api/v1/auth/challenge?deviceId=${p.request.deviceId}`);assert.equal(ch.status,200);return{currentPassword:p.request.password,totp:totp(offset),challengeId:ch.body.id,deviceSignature:sign('sha256',Buffer.from(ch.body.challenge,'base64'),p.kp.privateKey).toString('base64')};};
  const post=async(method,url,body,p,expected)=>{const r=await request(method,url,body,p?.token);assert.equal(r.status,expected,`${url}: ${JSON.stringify(r.body)}`);return r.body;};
  try{
-  await start();assert.equal((await request('GET','/health/ready')).status,200);assert.equal(sql('SELECT max(version) FROM core.schema_version'),'20');note('real Production020 TLS/runtime guards ready');
+  await start();assert.equal((await request('GET','/health/ready')).status,200);assert.equal(sql('SELECT max(version) FROM core.schema_version'),'21');note('real Production020 TLS/runtime guards ready');
   await login(owner);for(const p of [peer,other]){await post('POST','/api/v1/auth/users',p.request,owner,201);await login(p);}
   await post('POST','/api/v1/auth/crypto/authority',{publicKey:trust.public},owner,204);
   for(const p of [owner,peer]){await post('POST','/api/v1/auth/crypto/identity',{mlsPublicKey:p.mlsKey},p,204);await enroll(p);}
