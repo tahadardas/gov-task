@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import gov.taskmgmt.app.data.TaskRepository
+import gov.taskmgmt.app.BuildConfig
 import gov.taskmgmt.app.navigation.AppTab
 import gov.taskmgmt.app.network.ApiException
 import gov.taskmgmt.app.network.Identity
@@ -267,9 +268,30 @@ class TaskViewModel(private val repository: TaskRepository, private val idleTime
         val dashboard = repository.dashboard()
         val titles = repository.cachedTitles(page.items)
         mutable.update { it.copy(dashboard = dashboard, titles = it.titles + titles) }
+        loadTitles(page.items)
         if (mutable.value.names.isEmpty()) runCatching { repository.directory() }.getOrNull()?.let { names -> mutable.update { it.copy(names = names) } }
         runCatching { loadQueues() }
     }
+    /**
+     * Fills titles for the first visible tasks from their encrypted WORK channel, one at a time, in the background.
+     * Failures keep the task title unavailable for this refresh; they are not shown as errors.
+     */
+    private fun loadTitles(tasks: List<TaskItem>) {
+        viewModelScope.launch {
+            for (task in tasks.take(8)) {
+                if (mutable.value.locked || !mutable.value.signedIn || mutable.value.titles.containsKey(task.id)) continue
+                try {
+                    val title = repository.channel(task.id, "WORK").lastOrNull { it.type == "task.details" }?.text?.substringBefore('\n')?.takeIf { it.isNotBlank() }
+                    if (title != null) mutable.update { it.copy(titles = it.titles + (task.id to title)) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (BuildConfig.DEBUG) android.util.Log.w("GovTask", "Title unavailable: ${error.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
     private suspend fun loadQueues() {
         fun str(o: JsonObject, k: String) = o[k]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.content }
         val reminders = repository.queue("reminders?limit=6")["items"]!!.jsonArray.map { it.jsonObject }.map { ReminderRow(str(it, "id")!!, str(it, "taskId")!!, str(it, "publicReference")!!, str(it, "kind")!!, str(it, "nextAt")!!) }
