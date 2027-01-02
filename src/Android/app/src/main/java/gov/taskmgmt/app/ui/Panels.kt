@@ -2,9 +2,12 @@ package gov.taskmgmt.app.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import gov.taskmgmt.app.core.designsystem.Banner
+import gov.taskmgmt.app.core.designsystem.GovTime
 import gov.taskmgmt.app.data.FinanceRules
 import gov.taskmgmt.app.viewmodel.AppState
 import gov.taskmgmt.app.viewmodel.TaskViewModel
@@ -42,18 +45,57 @@ internal fun CreateTask(state: AppState, model: TaskViewModel) {
     var open by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf("") }
+    var dueDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    var dueHour by remember { mutableIntStateOf(9) }
+    var dueMinute by remember { mutableIntStateOf(0) }
     var priority by remember { mutableIntStateOf(1) }
+    // The deadline is entered as a Damascus wall-clock date and time; the API receives a UTC instant.
+    val due = dueDate?.let { GovTime.fromLocal(it, dueHour, dueMinute) }
+    val dueInFuture = due?.let { GovTime.parse(it)?.isAfter(java.time.Instant.now()) == true } ?: false
     OutlinedButton(onClick = { open = !open }, enabled = !state.busy) { Text("إنشاء مهمة مشفرة") }
     if (open) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("تحتاج شهادة MLS إدارية معتمدة. تُنشأ WORK/CHAT/FINANCE مستقلة ويثبت تحديث العضوية قبل إرسال التفاصيل الحديثة.")
         OutlinedTextField(title, { title = it }, label = { Text("العنوان (مشفر)") }, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(details, { details = it }, label = { Text("التفاصيل (مشفرة)") }, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(due, { due = it }, label = { Text("الاستحقاق ISO-8601 مع المنطقة الزمنية") }, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
+        DuePickers(dueDate, dueHour, dueMinute, !state.busy, onDate = { dueDate = it }, onTime = { h, m -> dueHour = h; dueMinute = m })
+        if (due != null && !dueInFuture) Banner("اختر موعد استحقاق في المستقبل.", "warning")
         Row { (1..4).forEach { value -> TextButton(onClick = { priority = value }) { Text("${if (priority == value) "✓" else ""} ${priorityLabel(value)}") } } }
-        Button(onClick = { model.createTask(title, details, priority, due); title = ""; details = ""; open = false },
-            enabled = !state.busy && title.isNotBlank() && due.isNotBlank()) { Text("إنشاء وإرسال مشفر") }
+        Button(onClick = { model.createTask(title, details, priority, due!!); title = ""; details = ""; dueDate = null; open = false },
+            enabled = !state.busy && title.isNotBlank() && dueInFuture) { Text("إنشاء وإرسال مشفر") }
         Text("الفشل لا يحذف مسودة الصادر أو حالة MLS المحفوظة. لا تعِد إنشاء مهمة جديدة بدلاً من تسوية نتيجة إنشاء غير مؤكدة.")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DuePickers(date: java.time.LocalDate?, hour: Int, minute: Int, enabled: Boolean, onDate: (java.time.LocalDate) -> Unit, onTime: (Int, Int) -> Unit) {
+    var pickingDate by remember { mutableStateOf(false) }
+    var pickingTime by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { pickingDate = true }, enabled = enabled, modifier = Modifier.weight(1f)) {
+            Text(date?.let { GovTime.longDate(it) } ?: "اختر التاريخ")
+        }
+        OutlinedButton(onClick = { pickingTime = true }, enabled = enabled, modifier = Modifier.weight(1f)) {
+            Text("الساعة ${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}")
+        }
+    }
+    Text("التوقيت بتوقيت دمشق.", style = MaterialTheme.typography.labelSmall)
+    if (pickingDate) {
+        val initial = (date ?: GovTime.today()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initial)
+        DatePickerDialog(onDismissRequest = { pickingDate = false },
+            confirmButton = { TextButton(onClick = {
+                pickerState.selectedDateMillis?.let { onDate(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate()) }
+                pickingDate = false
+            }) { Text("تم") } },
+            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("إلغاء") } }) { DatePicker(pickerState) }
+    }
+    if (pickingTime) {
+        val timeState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
+        AlertDialog(onDismissRequest = { pickingTime = false },
+            confirmButton = { TextButton(onClick = { onTime(timeState.hour, timeState.minute); pickingTime = false }) { Text("تم") } },
+            dismissButton = { TextButton(onClick = { pickingTime = false }) { Text("إلغاء") } },
+            text = { TimePicker(timeState) })
     }
 }
 
